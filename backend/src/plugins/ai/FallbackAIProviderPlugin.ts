@@ -233,8 +233,10 @@ export class FallbackAIProviderPlugin implements IAIProviderPlugin {
     if (
       status === 429 ||
       status === 401 ||
+      status === 402 ||
       status === 403 ||
       status === 404 ||
+      status === 410 ||
       status === 413 ||
       (status !== undefined && status >= 500 && status < 600)
     ) {
@@ -283,7 +285,13 @@ export class FallbackAIProviderPlugin implements IAIProviderPlugin {
     const msg = err?.message ?? '';
     const lower = msg.toLowerCase();
 
-    if (status === 401 || status === 403 || lower.includes('insufficient_quota')) {
+    if (
+      status === 401 ||
+      status === 402 ||
+      status === 403 ||
+      status === 410 ||
+      lower.includes('insufficient_quota')
+    ) {
       return this.dailyQuotaCooldownMs;
     }
 
