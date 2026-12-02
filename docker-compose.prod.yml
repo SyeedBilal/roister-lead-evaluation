@@ -1,0 +1,74 @@
+services:
+  migrate:
+    image: ${BACKEND_IMAGE:-roister-backend:latest}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+    command: ["npx", "prisma", "migrate", "deploy"]
+    restart: "no"
+
+  api:
+    image: ${BACKEND_IMAGE:-roister-backend:latest}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: roister-api-prod
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-s3}
+    command: ["node", "dist/server.js"]
+    expose:
+      - "4000"
+    ports:
+      - "127.0.0.1:${PORT:-4000}:4000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  worker:
+    image: ${BACKEND_IMAGE:-roister-backend:latest}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: roister-worker-prod
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-s3}
+      NODE_OPTIONS: ${WORKER_NODE_OPTIONS:---max-old-space-size=2048}
+    command: ["node", "dist/worker.js"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-roister-frontend:latest}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    container_name: roister-frontend-prod
+    ports:
+      - "80:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
