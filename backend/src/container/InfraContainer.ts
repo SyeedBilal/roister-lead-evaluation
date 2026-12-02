@@ -3,6 +3,7 @@ import { CloudflareProviderPlugin } from '../plugins/ai/CloudflareProviderPlugin
 import { AITarget, FallbackAIProviderPlugin } from '../plugins/ai/FallbackAIProviderPlugin';
 import { GeminiProviderPlugin } from '../plugins/ai/GeminiProviderPlugin';
 import { GroqProviderPlugin } from '../plugins/ai/GroqProviderPlugin';
+import { NvidiaProviderPlugin } from '../plugins/ai/NvidiaProviderPlugin';
 import { OpenAIProviderPlugin } from '../plugins/ai/OpenAIProviderPlugin';
 import { IAIProviderPlugin } from '../plugins/contracts/IAIProviderPlugin';
 import { IStoragePlugin } from '../plugins/contracts/IStoragePlugin';
@@ -46,24 +47,37 @@ export function createAIProviderPlugin(config: AppConfig): IAIProviderPlugin {
       maxOutputTokens: config.ai.maxOutputTokens,
     };
 
-    if (provider === 'cloudflare') {
+    if (provider === 'nvidia') {
+      const models =
+        config.ai.nvidiaModels.length > 0 ? config.ai.nvidiaModels : [config.ai.nvidiaModel];
+      models.forEach((model) => {
+        config.ai.nvidiaApiKeys.forEach((key, keyIndex) => {
+          targets.push({
+            id: `nvidia:key${keyIndex + 1}:${model}`,
+            provider,
+            model,
+            plugin: new NvidiaProviderPlugin(key, model, options),
+            maxRequestsPerSecond: config.ai.maxRequestsPerSecond,
+            maxRequestsPerMinute: config.ai.maxRequestsPerMinute,
+            maxTokensPerMinute: config.ai.maxTokensPerMinute,
+          });
+        });
+      });
+    } else if (provider === 'cloudflare') {
       const models =
         config.ai.cloudflareModels.length > 0
           ? config.ai.cloudflareModels
           : [config.ai.cloudflareModel];
-      if (config.ai.cloudflareAccountId) {
+      if (config.ai.cloudflareAccountIds.length > 0) {
         models.forEach((model) => {
           config.ai.cloudflareApiTokens.forEach((token, tokenIndex) => {
+            const accountId =
+              config.ai.cloudflareAccountIds[tokenIndex] ?? config.ai.cloudflareAccountIds[0];
             targets.push({
-              id: `cloudflare:key${tokenIndex + 1}:${model}`,
+              id: `cloudflare:acct${tokenIndex + 1}:${model}`,
               provider,
               model,
-              plugin: new CloudflareProviderPlugin(
-                config.ai.cloudflareAccountId,
-                token,
-                model,
-                options,
-              ),
+              plugin: new CloudflareProviderPlugin(accountId, token, model, options),
               maxRequestsPerSecond: config.ai.maxRequestsPerSecond,
               maxRequestsPerMinute: config.ai.maxRequestsPerMinute,
               maxTokensPerMinute: config.ai.maxTokensPerMinute,
@@ -122,6 +136,9 @@ export function createAIProviderPlugin(config: AppConfig): IAIProviderPlugin {
   }
 
   if (targets.length === 0) {
+    if (config.ai.provider === 'nvidia') {
+      return new NvidiaProviderPlugin(config.ai.nvidiaApiKey, config.ai.nvidiaModel);
+    }
     if (config.ai.provider === 'cloudflare') {
       return new CloudflareProviderPlugin(
         config.ai.cloudflareAccountId,

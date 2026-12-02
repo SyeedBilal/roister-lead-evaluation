@@ -47,7 +47,7 @@ const envSchema = z
     UPLOAD_CONCURRENCY: z.coerce.number().int().min(1).max(10).default(3),
     PRESIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
 
-    AI_PROVIDER: z.enum(['openai', 'gemini', 'groq', 'cloudflare']).default('openai'),
+    AI_PROVIDER: z.enum(['openai', 'gemini', 'groq', 'cloudflare', 'nvidia']).default('openai'),
     AI_FALLBACK_PROVIDERS: optionalNonEmpty,
     AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(256).max(32768).default(4096),
     AI_MAX_REQUESTS_PER_SECOND: z.coerce.number().int().min(0).max(1000).default(0),
@@ -63,6 +63,8 @@ const envSchema = z
     CLOUDFLARE_ACCOUNT_ID: optionalNonEmpty,
     CLOUDFLARE_API_TOKEN: optionalNonEmpty,
     CLOUDFLARE_MODEL: z.string().min(1).default('@cf/meta/llama-3.3-70b-instruct-fp8-fast'),
+    NVIDIA_API_KEY: optionalNonEmpty,
+    NVIDIA_MODEL: z.string().min(1).default('meta/llama-3.3-70b-instruct'),
 
     INGESTION_BATCH_SIZE: z.coerce.number().int().min(50).max(5000).default(1000),
     INGESTION_CONCURRENCY: z.coerce.number().int().min(1).max(10).default(2),
@@ -109,7 +111,7 @@ export interface UploadConfig {
   presignedUrlTtlSeconds: number;
 }
 
-export type AIProviderName = 'openai' | 'gemini' | 'groq' | 'cloudflare';
+export type AIProviderName = 'openai' | 'gemini' | 'groq' | 'cloudflare' | 'nvidia';
 
 export interface AIConfig {
   provider: AIProviderName;
@@ -132,10 +134,15 @@ export interface AIConfig {
   groqModel: string;
   groqModels: string[];
   cloudflareAccountId?: string;
+  cloudflareAccountIds: string[];
   cloudflareApiToken?: string;
   cloudflareApiTokens: string[];
   cloudflareModel: string;
   cloudflareModels: string[];
+  nvidiaApiKey?: string;
+  nvidiaApiKeys: string[];
+  nvidiaModel: string;
+  nvidiaModels: string[];
 }
 
 export interface WorkerConfig {
@@ -234,7 +241,13 @@ export class AppConfig {
             .filter((v) => v.length > 0)
         : [];
 
-    const validProviders = new Set<AIProviderName>(['openai', 'gemini', 'groq', 'cloudflare']);
+    const validProviders = new Set<AIProviderName>([
+      'openai',
+      'gemini',
+      'groq',
+      'cloudflare',
+      'nvidia',
+    ]);
     const fallbackProviders = parseList(this.env.AI_FALLBACK_PROVIDERS).filter(
       (p): p is AIProviderName => validProviders.has(p as AIProviderName),
     );
@@ -245,8 +258,11 @@ export class AppConfig {
     const geminiModels = parseList(this.env.GEMINI_MODEL);
     const groqApiKeys = parseList(this.env.GROQ_API_KEY);
     const groqModels = parseList(this.env.GROQ_MODEL);
+    const cloudflareAccountIds = parseList(this.env.CLOUDFLARE_ACCOUNT_ID);
     const cloudflareApiTokens = parseList(this.env.CLOUDFLARE_API_TOKEN);
     const cloudflareModels = parseList(this.env.CLOUDFLARE_MODEL);
+    const nvidiaApiKeys = parseList(this.env.NVIDIA_API_KEY);
+    const nvidiaModels = parseList(this.env.NVIDIA_MODEL);
 
     return {
       provider: this.env.AI_PROVIDER,
@@ -268,11 +284,16 @@ export class AppConfig {
       groqApiKeys,
       groqModel: groqModels[0] ?? this.env.GROQ_MODEL,
       groqModels,
-      cloudflareAccountId: this.env.CLOUDFLARE_ACCOUNT_ID,
+      cloudflareAccountId: cloudflareAccountIds[0],
+      cloudflareAccountIds,
       cloudflareApiToken: cloudflareApiTokens[0],
       cloudflareApiTokens,
       cloudflareModel: cloudflareModels[0] ?? this.env.CLOUDFLARE_MODEL,
       cloudflareModels,
+      nvidiaApiKey: nvidiaApiKeys[0],
+      nvidiaApiKeys,
+      nvidiaModel: nvidiaModels[0] ?? this.env.NVIDIA_MODEL,
+      nvidiaModels,
     };
   }
 

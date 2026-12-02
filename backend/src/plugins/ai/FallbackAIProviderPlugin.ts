@@ -3,7 +3,7 @@ import { IAIProviderPlugin } from '../contracts/IAIProviderPlugin';
 
 export interface AITarget {
   id: string;
-  provider: 'openai' | 'gemini' | 'groq' | 'cloudflare';
+  provider: 'openai' | 'gemini' | 'groq' | 'cloudflare' | 'nvidia';
   model: string;
   plugin: IAIProviderPlugin;
   maxRequestsPerSecond?: number;

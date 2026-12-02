@@ -1,7 +1,7 @@
 # AWS EC2 + S3 + Nginx Deployment Guide
 
 This setup runs:
-- **PostgreSQL**: **AWS RDS** (managed PostgreSQL 16; no local Postgres container on EC2)
+- **PostgreSQL** (`postgres:16-alpine` container on EC2 with persistent `postgres_prod_data` volume)
 - **Backend API** (`node dist/server.js` in Docker, bound to `127.0.0.1:4000`)
 - **Backend Worker** (`node dist/worker.js` in Docker, `2 GB` heap limit by default)
 - **Frontend + Reverse Proxy** (`nginx:1.27-alpine` on port `80`, serving `/usr/share/nginx/html` and proxying `/api/` → `http://api:4000/api/`)
@@ -9,18 +9,7 @@ This setup runs:
 
 ---
 
-## 1. AWS RDS PostgreSQL Setup
-
-1. Create an **AWS RDS PostgreSQL 16** instance (database name e.g. `roister_leads`).
-2. In the RDS **VPC Security Group**, add an inbound rule for **PostgreSQL (TCP 5432)** allowing traffic **only from your EC2 instance's Security Group**.
-3. Use `sslmode=require` in your `DATABASE_URL`:
-   ```env
-   DATABASE_URL=postgresql://roister:STRONG_PASSWORD@your-rds-endpoint.rds.amazonaws.com:5432/roister_leads?schema=public&sslmode=require
-   ```
-
----
-
-## 2. AWS S3 Bucket & IAM Setup
+## 1. AWS S3 Bucket & IAM Setup
 
 1. Create an S3 bucket (e.g. `roister-leads-prod`) in your target region (e.g. `us-east-1`).
 2. **Configure S3 CORS** (required so the browser can upload CSV/PDF files directly via presigned `PUT` / multipart URLs and read the `ETag` header):
@@ -39,7 +28,7 @@ This setup runs:
 
 ---
 
-## 3. EC2 Server Preparation
+## 2. EC2 Server Preparation
 
 On an Ubuntu 24.04 / Amazon Linux EC2 instance (with ports `22`, `80`, and optionally `443` open in the Security Group):
 
@@ -56,7 +45,9 @@ NODE_ENV=production
 PORT=4000
 CORS_ORIGIN=http://YOUR_EC2_PUBLIC_IP
 
-DATABASE_URL=postgresql://roister:STRONG_PASSWORD@your-rds-endpoint.rds.amazonaws.com:5432/roister_leads?schema=public&sslmode=require
+POSTGRES_USER=roister
+POSTGRES_PASSWORD=CHANGE_ME_STRONG_PASSWORD
+POSTGRES_DB=roister_leads
 API_DB_POOL_SIZE=10
 WORKER_DB_POOL_SIZE=10
 PGBOSS_POOL_SIZE=5
@@ -80,7 +71,7 @@ GEMINI_API_KEY=...
 
 ---
 
-## 4. GitHub Actions CI/CD Secrets & Variables
+## 3. GitHub Actions CI/CD Secrets & Variables
 
 In your GitHub repository → **Settings → Secrets and variables → Actions**:
 

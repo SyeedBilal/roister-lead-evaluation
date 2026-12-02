@@ -1,0 +1,99 @@
+import OpenAI from 'openai';
+import { z, ZodType } from 'zod';
+import {
+  IAIProviderPlugin,
+  parseAndValidateAIResponse,
+  withAIRetry,
+} from '../contracts/IAIProviderPlugin';
+import type { AIProviderOptions } from './GroqProviderPlugin';
+
+const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1';
+
+export class NvidiaProviderPlugin implements IAIProviderPlugin {
+  private readonly client: OpenAI | null;
+  private readonly maxRetries: number;
+  private readonly maxOutputTokens: number;
+
+  constructor(
+    private readonly apiKey: string | undefined,
+    private readonly model: string,
+    options?: AIProviderOptions,
+  ) {
+    this.client = apiKey ? new OpenAI({ apiKey, baseURL: NVIDIA_BASE_URL }) : null;
+    this.maxRetries = options?.maxRetries ?? 3;
+    this.maxOutputTokens = options?.maxOutputTokens ?? 4096;
+  }
+
+  public getProviderName(): string {
+    return 'nvidia';
+  }
+
+  public async generateStructuredJSON<T>(
+    systemPrompt: string,
+    userPrompt: string,
+    schema: ZodType<T, z.ZodTypeDef, unknown>,
+  ): Promise<T> {
+    if (!this.client || !this.apiKey) {
+      throw new Error('NVIDIA_API_KEY is not configured');
+    }
+
+    const client = this.client;
+    let content: string | null | undefined;
+
+    try {
+      const response = await withAIRetry(
+        () =>
+          client.chat.completions.create({
+            model: this.model,
+            temperature: 0.1,
+            max_tokens: this.maxOutputTokens,
+            response_format: { type: 'json_object' },
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+          }),
+        this.getProviderName(),
+        this.maxRetries,
+      );
+      content = response.choices[0]?.message?.content;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message.toLowerCase() : '';
+      if (!msg.includes('json') && !msg.includes('response_format')) {
+        throw error;
+      }
+
+      console.warn('[AI:nvidia] json_object mode rejected, retrying with raw JSON prompt...');
+      const fallbackResponse = await withAIRetry(
+        () =>
+          client.chat.completions.create({
+            model: this.model,
+            temperature: 0.1,
+            max_tokens: this.maxOutputTokens,
+            messages: [
+              {
+                role: 'system',
+                content: `${systemPrompt}\n\nIMPORTANT: Output ONLY a raw JSON object with no markdown fences or extra text.`,
+              },
+              { role: 'user', content: userPrompt },
+            ],
+          }),
+        this.getProviderName(),
+        this.maxRetries,
+      );
+      const raw = fallbackResponse.choices[0]?.message?.content ?? '';
+      const firstBrace = raw.indexOf('{');
+      const lastBrace = raw.lastIndexOf('}');
+      content =
+        firstBrace !== -1 && lastBrace > firstBrace
+          ? raw.slice(firstBrace, lastBrace + 1)
+          : raw;
+    }
+
+    if (!content) {
+      throw new Error('NVIDIA NIM returned an empty response');
+    }
+
+    return parseAndValidateAIResponse(content, schema);
+  }
+}
