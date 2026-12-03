@@ -115,4 +115,10 @@ export class CampaignRepository {
       },
     });
   }
+
+  public async deleteById(id: string): Promise<void> {
+    await this.prisma.campaign.delete({
+      where: { id },
+    });
+  }
 }

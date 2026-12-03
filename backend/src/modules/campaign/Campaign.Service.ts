@@ -104,6 +104,15 @@ export class CampaignService {
     return this.toCampaignDTO(updated);
   }
 
+  public async deleteCampaign(id: string): Promise<void> {
+    const existing = await this.campaignRepository.findById(id);
+    if (!existing) {
+      throw new NotFoundError(`Campaign with ID "${id}" not found`);
+    }
+    await this.campaignRepository.deleteById(id);
+    console.log(`[CampaignService] Deleted campaign id=${id}`);
+  }
+
   private toCampaignDTO(campaign: Campaign): CampaignResponseDTO {
     return {
       id: campaign.id,

@@ -39,6 +39,10 @@ export class ApiClient {
     return this.request<T>('PATCH', path, body);
   }
 
+  public async delete<T>(path: string): Promise<T> {
+    return this.request<T>('DELETE', path);
+  }
+
   public async getHealth(): Promise<HealthResponse> {
     return this.get<HealthResponse>('/health');
   }

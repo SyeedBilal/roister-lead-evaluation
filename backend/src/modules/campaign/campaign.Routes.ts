@@ -9,6 +9,7 @@ export function createCampaignRouter(controller: CampaignController): Router {
   router.get('/:id', controller.getById);
   router.get('/:id/status', controller.getStatus);
   router.patch('/:id', controller.update);
+  router.delete('/:id', controller.remove);
 
   return router;
 }

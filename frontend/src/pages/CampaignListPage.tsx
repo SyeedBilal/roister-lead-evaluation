@@ -59,6 +59,7 @@ export function CampaignListPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const pageSize = 10;
 
@@ -81,6 +82,24 @@ export function CampaignListPage() {
   useEffect(() => {
     void loadCampaigns(page);
   }, [page, loadCampaigns]);
+
+  const handleDelete = async (campaign: Campaign) => {
+    const confirmed = window.confirm(
+      `Delete campaign "${campaign.name}"? This will permanently remove all leads, companies, prompts, and exports for this campaign.`,
+    );
+    if (!confirmed) return;
+
+    setDeletingId(campaign.id);
+    setError(null);
+    try {
+      await campaignApi.remove(campaign.id);
+      await loadCampaigns(page);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to delete campaign');
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const filteredCampaigns = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -146,7 +165,7 @@ export function CampaignListPage() {
             placeholder="Search campaigns..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            style={{ width: '240px', height: '32px' }}
+            style={{ width: 'min(260px, 100%)', height: '34px' }}
           />
         </div>
 
@@ -214,16 +233,28 @@ export function CampaignListPage() {
                         })}
                       </td>
                       <td
-                        style={{ textAlign: 'right' }}
+                        style={{ textAlign: 'right', whiteSpace: 'nowrap' }}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <Link
-                          to={getDefaultTargetRoute(c)}
-                          className="btn btn-secondary btn-sm"
-                          title="Open campaign"
-                        >
-                          &bull;&bull;&bull;
-                        </Link>
+                        <div style={{ display: 'inline-flex', gap: '0.5rem', alignItems: 'center' }}>
+                          <Link
+                            to={getDefaultTargetRoute(c)}
+                            className="btn btn-secondary btn-sm"
+                            title="Open campaign"
+                          >
+                            Open
+                          </Link>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => void handleDelete(c)}
+                            disabled={deletingId === c.id}
+                            title="Delete campaign"
+                            style={{ color: '#dc2626', borderColor: '#fecaca' }}
+                          >
+                            {deletingId === c.id ? 'Deleting...' : 'Delete'}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

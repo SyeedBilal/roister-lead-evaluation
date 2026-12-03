@@ -78,6 +78,10 @@ export class CampaignApi {
   public update(id: string, input: UpdateCampaignInput): Promise<Campaign> {
     return this.client.patch<Campaign>(`/campaigns/${id}`, input);
   }
+
+  public remove(id: string): Promise<{ deleted: boolean; id: string }> {
+    return this.client.delete<{ deleted: boolean; id: string }>(`/campaigns/${id}`);
+  }
 }
 
 export const campaignApi = new CampaignApi(apiClient);

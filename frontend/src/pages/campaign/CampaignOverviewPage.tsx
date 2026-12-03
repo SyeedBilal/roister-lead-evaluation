@@ -1,11 +1,12 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { Link, useOutletContext } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { ApiError } from '../../api/ApiClient';
 import { analyticsApi, CampaignAnalytics } from '../../api/AnalyticsApi';
 import { campaignApi } from '../../api/CampaignApi';
 import { CampaignOutletContext } from './CampaignLayout';
 
 export function CampaignOverviewPage() {
+  const navigate = useNavigate();
   const { campaign, reloadCampaign } = useOutletContext<CampaignOutletContext>();
   const [analytics, setAnalytics] = useState<CampaignAnalytics | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(true);
@@ -14,6 +15,7 @@ export function CampaignOverviewPage() {
   const [name, setName] = useState(campaign.name);
   const [description, setDescription] = useState(campaign.description ?? '');
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
@@ -70,6 +72,23 @@ export function CampaignOverviewPage() {
       setSaveError(err instanceof ApiError ? err.message : 'Failed to update campaign');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDeleteCampaign = async () => {
+    const confirmed = window.confirm(
+      `Delete campaign "${campaign.name}"? This permanently removes all leads, companies, prompts, and exports.`,
+    );
+    if (!confirmed) return;
+
+    setDeleting(true);
+    setSaveError(null);
+    try {
+      await campaignApi.remove(campaign.id);
+      navigate('/campaigns');
+    } catch (err) {
+      setSaveError(err instanceof ApiError ? err.message : 'Failed to delete campaign');
+      setDeleting(false);
     }
   };
 
@@ -252,13 +271,22 @@ export function CampaignOverviewPage() {
           </div>
           {saveError && <div className="alert-error">{saveError}</div>}
           {savedMsg && <div className="alert-success">{savedMsg}</div>}
-          <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
             <button
               type="submit"
               className="btn btn-primary btn-sm"
-              disabled={!isDirty || saving}
+              disabled={!isDirty || saving || deleting}
             >
               {saving ? 'Saving...' : 'Save Changes'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void handleDeleteCampaign()}
+              disabled={deleting || saving}
+              style={{ color: '#dc2626', borderColor: '#fecaca' }}
+            >
+              {deleting ? 'Deleting...' : 'Delete Campaign'}
             </button>
           </div>
         </form>

@@ -625,7 +625,7 @@ select {
 .wireframe-shell {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 220px minmax(0, 1fr);
   background: var(--bg-canvas);
 }
 
@@ -680,9 +680,42 @@ select {
 
 .wireframe-main {
   min-width: 0;
-  padding: 1.75rem 2.25rem;
-  max-width: 1180px;
+  padding: 2rem 2.5rem;
+  max-width: 1440px;
   width: 100%;
+  margin: 0 auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.table th {
+  text-align: left;
+  padding: 0.75rem 1.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-canvas);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 0.875rem 1.25rem;
+  border-bottom: 1px solid var(--border-default);
+  color: var(--text-secondary);
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.table tbody tr:hover {
+  background: var(--bg-hover);
 }
 
 /* Underline Tabs (Campaign Detail) */
@@ -820,6 +853,21 @@ select {
     gap: 0.5rem;
   }
   .wireframe-main {
-    padding: 1.25rem 1rem;
+    padding: 1rem;
+  }
+  .underline-tabs {
+    overflow-x: auto;
+    gap: 1rem;
+    white-space: nowrap;
+  }
+  .pipeline-stepper {
+    gap: 0.125rem;
+  }
+  .pipeline-step-label {
+    font-size: 0.6875rem;
+  }
+  .table th,
+  .table td {
+    padding: 0.75rem 0.875rem;
   }
 }

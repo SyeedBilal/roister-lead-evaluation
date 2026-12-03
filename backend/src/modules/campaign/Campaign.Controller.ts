@@ -58,4 +58,14 @@ export class CampaignController {
       next(error);
     }
   };
+
+  public remove = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const id = this.campaignValidator.validateId(req.params.id);
+      await this.campaignService.deleteCampaign(id);
+      res.status(200).json({ deleted: true, id });
+    } catch (error) {
+      next(error);
+    }
+  };
 }
