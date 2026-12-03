@@ -11,7 +11,10 @@ import { UploadValidator } from '../src/modules/upload/UploadValidator';
 import { z } from 'zod';
 import { PrismaClient } from '@prisma/client';
 import { CompanyQualificationService } from '../src/modules/qualification/CompanyQualificationService';
-import { createCompanyBatchResponseSchema } from '../src/modules/qualification/QualificationSchemas';
+import {
+  createCompanyBatchResponseSchema,
+  createSalvageableCompanyBatchSchema,
+} from '../src/modules/qualification/QualificationSchemas';
 import { FallbackAIProviderPlugin } from '../src/plugins/ai/FallbackAIProviderPlugin';
 import {
   AIResponseValidationError,
@@ -295,6 +298,36 @@ describe('Phase 7 Unit Tests: Validators, Normalizer & AI Retry', () => {
       schema,
     );
     assert.equal(ok.results.length, 2);
+
+    const salvageSchema = createSalvageableCompanyBatchSchema(['c1', 'c2']);
+    const salvaged = parseAndValidateAIResponse(
+      JSON.stringify({
+        results: [
+          { companyId: 'c1', decision: ' qualified ', reason: 'Fit', confidence: 0.9 },
+          { companyId: 'c2', reason: 'Missing decision', confidence: 0.8 },
+          { companyId: 'unknown', decision: 'QUALIFIED', reason: 'Extra', confidence: 0.8 },
+        ],
+      }),
+      salvageSchema,
+    );
+    assert.equal(salvaged.results.length, 1);
+    assert.equal(salvaged.results[0].companyId, 'c1');
+    assert.equal(salvaged.results[0].decision, 'QUALIFIED');
+
+    assert.throws(
+      () => parseAndValidateAIResponse(JSON.stringify({ results: [] }), salvageSchema),
+      AIResponseValidationError,
+    );
+    assert.throws(
+      () =>
+        parseAndValidateAIResponse(
+          JSON.stringify({
+            results: [{ companyId: 'c2', reason: 'Missing decision', confidence: 0.8 }],
+          }),
+          salvageSchema,
+        ),
+      AIResponseValidationError,
+    );
   });
 
   it('CompanyQualificationService.evaluateBatchWithIsolation splits on validation failures and rethrows provider failures', async () => {
@@ -324,7 +357,7 @@ describe('Phase 7 Unit Tests: Validators, Normalizer & AI Retry', () => {
     assert.equal(completeMap.get('c1')?.decision, 'QUALIFIED');
     assert.equal(completeMap.get('c2')?.decision, 'DISQUALIFIED');
 
-    // 2. Partial response on batch of 2 -> triggers bisection; c1 succeeds, c2 returns empty and is isolated (not DISQUALIFIED)
+    // 2. Partial response on batch of 2 -> salvages c1, only re-queries c2, which returns empty and is isolated (not DISQUALIFIED)
     let splitCalls = 0;
     const partialThenIsolateAI: IAIProviderPlugin = {
       getProviderName: () => 'mock-partial',
@@ -351,7 +384,7 @@ describe('Phase 7 Unit Tests: Validators, Normalizer & AI Retry', () => {
     };
     const svcPartial = new CompanyQualificationService(dummyPrisma, partialThenIsolateAI, 50);
     const partialMap = await svcPartial.evaluateBatchWithIsolation('prompt', {}, companies);
-    assert.equal(splitCalls, 3); // initial 2-item call + left(c1) + right(c2)
+    assert.equal(splitCalls, 2); // initial 2-item call salvages c1 + single retry call for c2
     assert.equal(partialMap.get('c1')?.decision, 'QUALIFIED');
     assert.equal(partialMap.has('c2'), false); // omitted/empty isolated as missing -> FAILED, never DISQUALIFIED
 

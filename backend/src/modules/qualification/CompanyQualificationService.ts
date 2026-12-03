@@ -11,7 +11,7 @@ import {
 import { IAIProviderPlugin } from '../../plugins/contracts/IAIProviderPlugin';
 import { QueueManager } from '../../shared/queue/QueueManager';
 import { QUEUE_NAMES } from '../../workers/queues';
-import { createCompanyBatchResponseSchema } from './QualificationSchemas';
+import { createSalvageableCompanyBatchSchema } from './QualificationSchemas';
 
 export interface QualificationRunSummary {
   campaignId: string;
@@ -297,8 +297,8 @@ export class CompanyQualificationService {
     const activeProvider = aiProviderOverride ?? this.aiProviderPlugin;
     const providerName = activeProvider.getProviderName();
     const expectedIds = companies.map((c) => c.companyId);
-    const batchSchema = createCompanyBatchResponseSchema(expectedIds);
-    const systemPrompt = `${promptContent}\n\nReturn ONLY valid JSON: { "results": [{ "companyId": "<id>", "decision": "QUALIFIED" | "DISQUALIFIED", "reason": "<concise explanation>", "confidence": 0.0-1.0 }] }`;
+    const batchSchema = createSalvageableCompanyBatchSchema(expectedIds);
+    const systemPrompt = `${promptContent}\n\nReturn ONLY valid JSON: { "results": [{ "companyId": "<id>", "decision": "QUALIFIED" | "DISQUALIFIED", "reason": "<1 short sentence>", "confidence": 0.0-1.0 }] }. Every object in "results" MUST include all 4 fields: companyId, decision, reason, confidence.`;
     const userPrompt = `Structured ICP:\n${JSON.stringify(icpData)}\n\nEvaluate these companies:\n${JSON.stringify(companies)}`;
 
     try {
@@ -306,10 +306,6 @@ export class CompanyQualificationService {
         systemPrompt,
         userPrompt,
         batchSchema,
-      );
-
-      console.log(
-        `[CompanyQualification] Batch succeeded provider=${providerName} batchSize=${companies.length} expected=${expectedIds.length} returned=${parsed.results.length}`,
       );
 
       const resultMap = new Map<
@@ -323,6 +319,27 @@ export class CompanyQualificationService {
           reason: item.reason,
           confidence: item.confidence,
         });
+      }
+
+      const missingCompanies = companies.filter((c) => !resultMap.has(c.companyId));
+      if (missingCompanies.length === 0) {
+        console.log(
+          `[CompanyQualification] Batch succeeded provider=${providerName} batchSize=${companies.length} expected=${expectedIds.length} returned=${parsed.results.length}`,
+        );
+        return resultMap;
+      }
+
+      console.warn(
+        `[CompanyQualification] Salvaged ${resultMap.size}/${companies.length} companies from provider=${providerName}; re-evaluating ${missingCompanies.length} missing/invalid company(ies)...`,
+      );
+      const retryMap = await this.evaluateBatchWithIsolation(
+        promptContent,
+        icpData,
+        missingCompanies,
+        activeProvider,
+      );
+      for (const [k, v] of retryMap.entries()) {
+        resultMap.set(k, v);
       }
 
       return resultMap;
