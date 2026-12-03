@@ -19,6 +19,13 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function formatFitLabel(status: QualificationStatus): string {
+  if (status === 'QUALIFIED') return 'Fit';
+  if (status === 'DISQUALIFIED') return 'No Fit';
+  if (status === 'FAILED') return 'Failed';
+  return '—';
+}
+
 function getFitBadgeClass(status: QualificationStatus | LeadProcessingStatus): string {
   if (status === 'QUALIFIED') return 'badge-ok';
   if (status === 'DISQUALIFIED' || status === 'FAILED') return 'badge-err';
@@ -616,12 +623,12 @@ export function ResultsStepPage() {
                         <td style={{ fontSize: '0.8125rem' }}>{lead.jobTitle ?? '—'}</td>
                         <td>
                           <span className={`badge ${getFitBadgeClass(lead.companyFitStatus)}`}>
-                            {lead.companyFitStatus}
+                            {formatFitLabel(lead.companyFitStatus)}
                           </span>
                         </td>
                         <td>
                           <span className={`badge ${getFitBadgeClass(lead.titleFitStatus)}`}>
-                            {lead.titleFitStatus}
+                            {formatFitLabel(lead.titleFitStatus)}
                           </span>
                         </td>
                         <td>

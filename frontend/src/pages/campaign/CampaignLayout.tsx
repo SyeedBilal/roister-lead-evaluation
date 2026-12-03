@@ -9,25 +9,26 @@ export interface CampaignOutletContext {
   reloadCampaign: () => Promise<void>;
 }
 
-const steps = [
-  { index: '0', path: 'overview', label: 'Overview' },
-  { index: '1', path: 'upload', label: 'Upload CSV & ICP' },
-  { index: '2', path: 'prompts', label: 'Review Prompts' },
-  { index: '3', path: 'processing', label: 'Qualification Progress' },
-  { index: '4', path: 'results', label: 'Results & Export' },
+const TABS = [
+  { path: 'overview', label: 'Overview' },
+  { path: 'prompts', label: 'Prompts' },
+  { path: 'upload', label: 'Files' },
+  { path: 'processing', label: 'Processing' },
+  { path: 'results', label: 'Leads' },
 ];
 
-function getStatusDotClass(status: CampaignStatus): string {
+function getStatusBadge(status: CampaignStatus): { label: string; className: string } {
   switch (status) {
-    case 'ACTIVE':
     case 'COMPLETED':
-      return 'status-dot-ok';
+      return { label: 'Completed', className: 'badge badge-ok' };
+    case 'ACTIVE':
+      return { label: 'Processing', className: 'badge' };
     case 'PAUSED':
-      return 'status-dot-warn';
+      return { label: 'Paused', className: 'badge badge-warn' };
     case 'FAILED':
-      return 'status-dot-err';
+      return { label: 'Failed', className: 'badge badge-err' };
     default:
-      return 'status-dot-muted';
+      return { label: 'Draft', className: 'badge' };
   }
 }
 
@@ -42,7 +43,7 @@ export function CampaignLayout() {
     if (!id) {
       return;
     }
-    setLoading(true);
+    setLoading((prev) => (campaign ? prev : true));
     setError(null);
     try {
       const [details, status] = await Promise.all([
@@ -64,7 +65,7 @@ export function CampaignLayout() {
     void loadCampaign();
   }, [loadCampaign]);
 
-  if (loading) {
+  if (loading && !campaign) {
     return (
       <div className="card" style={{ display: 'grid', gap: '0.75rem' }}>
         <div className="skeleton" style={{ width: '140px', height: '12px' }} />
@@ -91,70 +92,62 @@ export function CampaignLayout() {
   }
 
   const activeStatus = statusInfo?.status ?? campaign.status;
-  const activeStage = statusInfo?.currentStage ?? campaign.currentStage;
+  const badge = getStatusBadge(activeStatus);
 
   return (
     <div>
-      <div style={{ marginBottom: '1.25rem' }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.375rem',
-            fontSize: '0.8125rem',
-            color: 'var(--text-muted)',
-            marginBottom: '0.5rem',
-          }}
-        >
-          <Link to="/campaigns" style={{ color: 'var(--text-secondary)' }}>
-            Campaigns
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '1rem',
+          marginBottom: '0.875rem',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
+          <Link
+            to="/campaigns"
+            title="Back to Campaigns"
+            style={{
+              color: 'var(--text-secondary)',
+              fontSize: '1.125rem',
+              lineHeight: 1,
+              padding: '0.25rem 0.375rem',
+              borderRadius: 'var(--radius-sm)',
+            }}
+          >
+            &larr;
           </Link>
-          <span>/</span>
-          <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{campaign.name}</span>
+          <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600 }}>{campaign.name}</h1>
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            gap: '1rem',
-            flexWrap: 'wrap',
-          }}
+        <span
+          className={badge.className}
+          style={
+            activeStatus === 'ACTIVE'
+              ? { background: '#eff6ff', color: '#1d4ed8', borderColor: '#bfdbfe' }
+              : undefined
+          }
         >
-          <div>
-            <h1 className="page-title">{campaign.name}</h1>
-            {campaign.description && <p className="page-subtitle">{campaign.description}</p>}
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <span className="badge">
-              <span className={`status-dot ${getStatusDotClass(activeStatus)}`} />
-              {activeStatus}
-            </span>
-            <span className="badge">{activeStage.replace(/_/g, ' ')}</span>
-          </div>
-        </div>
+          {badge.label}
+        </span>
       </div>
 
-      <nav className="stepper" aria-label="Campaign workflow steps">
-        {steps.map((step) => (
+      <nav className="underline-tabs" aria-label="Campaign sections">
+        {TABS.map((tab) => (
           <NavLink
-            key={step.path}
-            to={`/campaigns/${campaign.id}/${step.path}`}
-            className={({ isActive }) => (isActive ? 'active' : undefined)}
+            key={tab.path}
+            to={tab.path}
+            className={({ isActive }) => `underline-tab${isActive ? ' active' : ''}`}
           >
-            <span className="step-index">{step.index}</span>
-            <span>{step.label}</span>
+            {tab.label}
           </NavLink>
         ))}
       </nav>
 
-      <Outlet
-        context={
-          { campaign, statusInfo, reloadCampaign: loadCampaign } satisfies CampaignOutletContext
-        }
-      />
+      <Outlet context={{ campaign, statusInfo, reloadCampaign: loadCampaign }} />
     </div>
   );
 }

@@ -1,18 +1,18 @@
 :root {
-  --bg-canvas: #fafafa;
+  --bg-canvas: #f8fafc;
   --bg-surface: #ffffff;
-  --bg-subtle: #f4f4f5;
+  --bg-subtle: #f1f5f9;
   --bg-hover: #f8fafc;
 
-  --text-primary: #09090b;
-  --text-secondary: #52525b;
-  --text-muted: #71717a;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
 
-  --border-default: #e4e4e7;
-  --border-strong: #d4d4d8;
+  --border-default: #e2e8f0;
+  --border-strong: #cbd5e1;
 
-  --accent-primary: #18181b;
-  --accent-primary-hover: #27272a;
+  --accent-primary: #2563eb;
+  --accent-primary-hover: #1d4ed8;
   --accent-focus: #2563eb;
 
   --status-ok-bg: #f0fdf4;
@@ -618,5 +618,208 @@ select {
   }
   100% {
     background-position: -200% 0;
+  }
+}
+
+/* Wireframe Sidebar Shell */
+.wireframe-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  background: var(--bg-canvas);
+}
+
+.wireframe-sidebar {
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-default);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1.25rem 0.875rem;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.wireframe-brand {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+  padding: 0.25rem 0.75rem 1.25rem;
+  display: block;
+}
+
+.wireframe-nav {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.wireframe-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5625rem 0.75rem;
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.wireframe-nav-link:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.wireframe-nav-link.active {
+  background: #eff6ff;
+  color: #2563eb;
+  font-weight: 600;
+}
+
+.wireframe-main {
+  min-width: 0;
+  padding: 1.75rem 2.25rem;
+  max-width: 1180px;
+  width: 100%;
+}
+
+/* Underline Tabs (Campaign Detail) */
+.underline-tabs {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  border-bottom: 1px solid var(--border-default);
+  margin-bottom: 1.25rem;
+}
+
+.underline-tab {
+  padding: 0.625rem 0.125rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.underline-tab:hover {
+  color: var(--text-primary);
+}
+
+.underline-tab.active {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
+  font-weight: 600;
+}
+
+/* Horizontal 5-Step Progress Stepper */
+.pipeline-stepper {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: start;
+  gap: 0.25rem;
+  position: relative;
+  padding: 0.5rem 0;
+}
+
+.pipeline-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  position: relative;
+  gap: 0.5rem;
+}
+
+.pipeline-step::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  left: -50%;
+  right: 50%;
+  height: 2px;
+  background: var(--border-default);
+  z-index: 0;
+}
+
+.pipeline-step:first-child::before {
+  display: none;
+}
+
+.pipeline-step.done::before,
+.pipeline-step.active::before {
+  background: #2563eb;
+}
+
+.pipeline-step-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--bg-surface);
+  border: 2px solid var(--border-strong);
+  color: var(--text-muted);
+  position: relative;
+  z-index: 1;
+}
+
+.pipeline-step.done .pipeline-step-dot {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.pipeline-step.active .pipeline-step-dot {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.15);
+  color: #2563eb;
+}
+
+.pipeline-step.failed .pipeline-step-dot {
+  border-color: #dc2626;
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.pipeline-step-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.pipeline-step.done .pipeline-step-label,
+.pipeline-step.active .pipeline-step-label {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .wireframe-shell {
+    grid-template-columns: 1fr;
+  }
+  .wireframe-sidebar {
+    height: auto;
+    position: static;
+    border-right: none;
+    border-bottom: 1px solid var(--border-default);
+    flex-direction: row;
+    align-items: center;
+    padding: 0.75rem 1rem;
+  }
+  .wireframe-brand {
+    padding: 0;
+  }
+  .wireframe-nav {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .wireframe-main {
+    padding: 1.25rem 1rem;
   }
 }

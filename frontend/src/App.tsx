@@ -1,6 +1,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/AppLayout';
 import { CampaignListPage } from './pages/CampaignListPage';
+import { CreateCampaignPage } from './pages/CreateCampaignPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { CampaignLayout } from './pages/campaign/CampaignLayout';
 import { CampaignOverviewPage } from './pages/campaign/CampaignOverviewPage';
 import { ProcessingStepPage } from './pages/campaign/ProcessingStepPage';
@@ -15,6 +17,8 @@ export function App() {
         <Route element={<AppLayout />}>
           <Route path="/" element={<Navigate to="/campaigns" replace />} />
           <Route path="/campaigns" element={<CampaignListPage />} />
+          <Route path="/campaigns/new" element={<CreateCampaignPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route path="/campaigns/:id" element={<CampaignLayout />}>
             <Route index element={<Navigate to="overview" replace />} />
             <Route path="overview" element={<CampaignOverviewPage />} />

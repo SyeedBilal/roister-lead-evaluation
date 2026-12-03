@@ -143,6 +143,49 @@ export function ProcessingStepPage() {
   }
 
   const isCompleted = progress?.currentStage === 'COMPLETED';
+
+  const ingestBatch = batchesByStage.get('INGESTING');
+  const companyBatch = batchesByStage.get('QUALIFYING_COMPANIES');
+  const titleBatch = batchesByStage.get('QUALIFYING_TITLES');
+  const postBatch = batchesByStage.get('RUNNING_POST_CHECKS');
+
+  const stageStepStates = (() => {
+    const stage = progress?.currentStage ?? campaign.currentStage;
+    const stepOrder = [
+      { key: 'IMPORT', label: 'Import' },
+      { key: 'CLEAN', label: 'Clean' },
+      { key: 'COMPANY_FIT', label: 'Company Fit' },
+      { key: 'TITLE_FIT', label: 'Title Fit' },
+      { key: 'FINALIZE', label: 'Finalize' },
+    ];
+    let activeIdx = 0;
+    if (stage === 'INGESTING' || stage === 'EXTRACTING_ICP') activeIdx = 0;
+    else if (stage === 'AWAITING_PROMPT_REVIEW') activeIdx = 1;
+    else if (stage === 'QUALIFYING_COMPANIES') activeIdx = 2;
+    else if (stage === 'QUALIFYING_TITLES') activeIdx = 3;
+    else if (stage === 'RUNNING_POST_CHECKS' || stage === 'EXPORTING') activeIdx = 4;
+    else if (stage === 'COMPLETED') activeIdx = 5;
+
+    return stepOrder.map((step, idx) => {
+      if (idx < activeIdx || isCompleted) return { ...step, state: 'done' as const };
+      if (idx === activeIdx) {
+        const failed = progress?.batches.some((b) => b.status === 'FAILED');
+        return { ...step, state: (failed ? 'failed' : 'active') as 'failed' | 'active' };
+      }
+      return { ...step, state: 'pending' as const };
+    });
+  })();
+
+  const overallPercent = (() => {
+    if (isCompleted) return 100;
+    const activeBatch =
+      orderedBatches.find((b) => b.status === 'RUNNING' || b.status === 'FAILED') ??
+      orderedBatches[orderedBatches.length - 1];
+    if (!activeBatch) return 0;
+    if (activeBatch.status === 'COMPLETED') return 100;
+    const total = activeBatch.totalCount > 0 ? activeBatch.totalCount : activeBatch.processedCount;
+    return total > 0 ? Math.min(100, Math.round((activeBatch.processedCount / total) * 100)) : 0;
+  })();
   const canStart =
     progress?.currentStage === 'AWAITING_PROMPT_REVIEW' &&
     progress.campaignStatus !== 'ACTIVE';
@@ -266,6 +309,90 @@ export function ProcessingStepPage() {
             {error}
           </div>
         )}
+      </section>
+
+      {/* Wireframe 5-Step Progress Card */}
+      <section className="card" style={{ display: 'grid', gap: '1.25rem' }}>
+        <div className="pipeline-stepper">
+          {stageStepStates.map((step) => (
+            <div key={step.key} className={`pipeline-step ${step.state}`}>
+              <div className="pipeline-step-dot">
+                {step.state === 'done' ? '✓' : step.state === 'failed' ? '!' : ''}
+              </div>
+              <span className="pipeline-step-label">{step.label}</span>
+            </div>
+          ))}
+        </div>
+
+        <div
+          style={{
+            padding: '0.875rem 1rem',
+            border: '1px solid var(--border-default)',
+            borderRadius: 'var(--radius-md)',
+            background: 'var(--bg-canvas)',
+            display: 'grid',
+            gap: '0.5rem',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.875rem', fontWeight: 500 }}>
+            <span>
+              {isCompleted
+                ? 'All qualification stages completed'
+                : `${formatStageLabel(progress?.currentStage ?? campaign.currentStage)}...`}
+            </span>
+            <span className="mono">{overallPercent}%</span>
+          </div>
+          <div
+            style={{
+              height: '8px',
+              backgroundColor: 'var(--border-default)',
+              borderRadius: '9999px',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                width: `${overallPercent}%`,
+                height: '100%',
+                backgroundColor: '#2563eb',
+                transition: 'width 0.3s ease',
+              }}
+            />
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+            gap: '0.75rem',
+          }}
+        >
+          <div style={{ padding: '0.75rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-md)' }}>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Leads Imported</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: '0.25rem' }}>
+              {(ingestBatch?.importedCount ?? 0).toLocaleString()}
+            </div>
+          </div>
+          <div style={{ padding: '0.75rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-md)' }}>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Post-Checked</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: '0.25rem' }}>
+              {(postBatch?.processedCount ?? 0).toLocaleString()}
+            </div>
+          </div>
+          <div style={{ padding: '0.75rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-md)' }}>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Companies Scored</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: '0.25rem' }}>
+              {(companyBatch?.processedCount ?? 0).toLocaleString()}
+            </div>
+          </div>
+          <div style={{ padding: '0.75rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-md)' }}>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Titles Scored</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: '0.25rem' }}>
+              {(titleBatch?.processedCount ?? 0).toLocaleString()}
+            </div>
+          </div>
+        </div>
       </section>
 
       <section className="card" style={{ display: 'grid', gap: '1rem' }}>
