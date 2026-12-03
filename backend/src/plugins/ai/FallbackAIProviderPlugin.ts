@@ -250,7 +250,9 @@ export class FallbackAIProviderPlugin implements IAIProviderPlugin {
         msg.includes('context_window') ||
         msg.includes('context length') ||
         msg.includes('decommissioned') ||
-        msg.includes('not supported'))
+        msg.includes('not supported') ||
+        msg.includes('no body') ||
+        msg.includes('model'))
     ) {
       return true;
     }

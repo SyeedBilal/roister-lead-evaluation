@@ -15,6 +15,7 @@ export interface ICPModuleDeps {
   pdfProcessorPlugin: IPDFProcessorPlugin;
   aiProviderPlugin: IAIProviderPlugin;
   concurrency: number;
+  resolveAIProvider?: (campaignId: string) => Promise<IAIProviderPlugin>;
 }
 
 export interface ICPModule {
@@ -35,7 +36,8 @@ export function createICPModule(deps: ICPModuleDeps): ICPModule {
     deps.storagePlugin,
     deps.pdfProcessorPlugin,
     deps.aiProviderPlugin,
-    promptService
+    promptService,
+    deps.resolveAIProvider,
   );
   const icpExtractionWorker = new ICPExtractionWorker(icpService, deps.concurrency);
 

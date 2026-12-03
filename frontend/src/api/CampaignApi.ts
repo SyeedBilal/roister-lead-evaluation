@@ -1,6 +1,23 @@
 import { ApiClient, apiClient } from './ApiClient';
 
 export type CampaignStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'COMPLETED' | 'FAILED';
+export type AIProviderName = 'openai' | 'gemini' | 'groq' | 'cloudflare' | 'nvidia';
+
+export interface CampaignAIConfigPublic {
+  provider: AIProviderName;
+  model: string | null;
+  accountId: string | null;
+  hasApiKey: boolean;
+  fallbackToSystem: boolean;
+}
+
+export interface CampaignAIConfigInput {
+  provider: AIProviderName;
+  apiKey?: string;
+  model?: string | null;
+  accountId?: string | null;
+  fallbackToSystem?: boolean;
+}
 
 export interface Campaign {
   id: string;
@@ -9,6 +26,7 @@ export interface Campaign {
   organizationId: string | null;
   status: CampaignStatus;
   currentStage: string;
+  aiConfig: CampaignAIConfigPublic | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -44,12 +62,14 @@ export interface PaginatedCampaignsResponse {
 export interface CreateCampaignInput {
   name: string;
   description?: string;
+  aiConfig?: CampaignAIConfigInput | null;
 }
 
 export interface UpdateCampaignInput {
   name?: string;
   description?: string | null;
   status?: CampaignStatus;
+  aiConfig?: CampaignAIConfigInput | null;
 }
 
 export class CampaignApi {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { IngestionErrorType } from '@prisma/client';
 import { CampaignValidator } from '../src/modules/campaign/CampaignValidator';
+import { decryptSecret, encryptSecret } from '../src/shared/security/SecretCrypto';
 import { ExportValidator } from '../src/modules/export/ExportValidator';
 import { LeadNormalizer } from '../src/modules/ingestion/LeadNormalizer';
 import { PromptValidator } from '../src/modules/prompt/PromptValidator';
@@ -369,5 +370,24 @@ describe('Phase 7 Unit Tests: Validators, Normalizer & AI Retry', () => {
       /503 Service Unavailable/,
     );
     assert.equal(providerCalls, 1);
+  });
+
+  it('encryptSecret/decryptSecret round-trips API keys and CampaignValidator accepts aiConfig', () => {
+    const encrypted = encryptSecret('gsk_test_secret_key_123');
+    assert.notEqual(encrypted, 'gsk_test_secret_key_123');
+    assert.equal(decryptSecret(encrypted), 'gsk_test_secret_key_123');
+
+    const validator = new CampaignValidator();
+    const dto = validator.validateCreate({
+      name: 'BYOK Campaign',
+      aiConfig: {
+        provider: 'groq',
+        apiKey: 'gsk_test_secret_key_123',
+        model: 'openai/gpt-oss-120b',
+        fallbackToSystem: true,
+      },
+    });
+    assert.equal(dto.aiConfig?.provider, 'groq');
+    assert.equal(dto.aiConfig?.fallbackToSystem, true);
   });
 });

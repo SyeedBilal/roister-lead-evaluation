@@ -1,11 +1,15 @@
 import { Campaign, CampaignStatus } from '@prisma/client';
-import { ConflictError, NotFoundError } from '../../shared/errors/AppError';
+import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors/AppError';
+import { encryptSecret } from '../../shared/security/SecretCrypto';
 import {
+  CampaignAIConfigInput,
+  CampaignAIConfigPublicDTO,
   CampaignResponseDTO,
   CampaignStatusResponseDTO,
   CreateCampaignDTO,
   ListCampaignsQueryDTO,
   PaginatedResponseDTO,
+  StoredCampaignAIConfig,
   UpdateCampaignDTO,
 } from './CampaignDTOs';
 import { CampaignRepository, CampaignWithStatus } from './CampaignRepository';
@@ -23,7 +27,15 @@ export class CampaignService {
 
   public async createCampaign(dto: CreateCampaignDTO): Promise<CampaignResponseDTO> {
     console.log(`[CampaignService] Creating campaign "${dto.name}"`);
-    const campaign = await this.campaignRepository.create(dto);
+    const storedAiConfig = dto.aiConfig
+      ? this.buildStoredAiConfig(dto.aiConfig, null)
+      : undefined;
+    const campaign = await this.campaignRepository.create({
+      name: dto.name,
+      description: dto.description,
+      organizationId: dto.organizationId,
+      aiConfig: storedAiConfig,
+    });
     console.log(
       `[CampaignService] Created campaign id=${campaign.id} status=${campaign.status} stage=${campaign.currentStage}`,
     );
@@ -99,9 +111,65 @@ export class CampaignService {
       );
     }
 
-    const updated = await this.campaignRepository.update(id, dto);
+    let storedAiConfig: StoredCampaignAIConfig | null | undefined;
+    if (dto.aiConfig === null) {
+      storedAiConfig = null;
+    } else if (dto.aiConfig !== undefined) {
+      const existingStored = existing.aiConfig as StoredCampaignAIConfig | null;
+      storedAiConfig = this.buildStoredAiConfig(dto.aiConfig, existingStored);
+    }
+
+    const updated = await this.campaignRepository.update(id, {
+      name: dto.name,
+      description: dto.description,
+      status: dto.status,
+      aiConfig: storedAiConfig,
+    });
     console.log(`[CampaignService] Updated campaign id=${updated.id} status=${updated.status}`);
     return this.toCampaignDTO(updated);
+  }
+
+  private buildStoredAiConfig(
+    input: CampaignAIConfigInput,
+    existing: StoredCampaignAIConfig | null,
+  ): StoredCampaignAIConfig {
+    const rawKey = input.apiKey?.trim();
+    const encryptedApiKey = rawKey
+      ? encryptSecret(rawKey)
+      : existing?.encryptedApiKey;
+
+    if (!encryptedApiKey) {
+      throw new ValidationError('API key is required when configuring a custom AI provider');
+    }
+
+    if (input.provider === 'cloudflare' && !input.accountId?.trim() && !existing?.accountId) {
+      throw new ValidationError('Cloudflare Account ID is required when using Cloudflare AI');
+    }
+
+    return {
+      provider: input.provider,
+      encryptedApiKey,
+      model: input.model?.trim() ? input.model.trim() : null,
+      accountId: input.accountId?.trim() ? input.accountId.trim() : null,
+      fallbackToSystem: input.fallbackToSystem ?? false,
+    };
+  }
+
+  private toPublicAiConfig(raw: unknown): CampaignAIConfigPublicDTO | null {
+    if (!raw || typeof raw !== 'object') {
+      return null;
+    }
+    const stored = raw as Partial<StoredCampaignAIConfig>;
+    if (!stored.provider) {
+      return null;
+    }
+    return {
+      provider: stored.provider,
+      model: stored.model ?? null,
+      accountId: stored.accountId ?? null,
+      hasApiKey: Boolean(stored.encryptedApiKey),
+      fallbackToSystem: Boolean(stored.fallbackToSystem),
+    };
   }
 
   public async deleteCampaign(id: string): Promise<void> {
@@ -121,6 +189,7 @@ export class CampaignService {
       organizationId: campaign.organizationId,
       status: campaign.status,
       currentStage: campaign.currentStage,
+      aiConfig: this.toPublicAiConfig(campaign.aiConfig),
       createdAt: campaign.createdAt.toISOString(),
       updatedAt: campaign.updatedAt.toISOString(),
     };

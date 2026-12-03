@@ -49,6 +49,7 @@ export interface QualificationWorkerModuleDeps {
   titleQualBatchSize: number;
   titleQualConcurrency: number;
   postCheckBatchSize: number;
+  resolveAIProvider?: (campaignId: string) => Promise<IAIProviderPlugin>;
 }
 
 export interface QualificationWorkerModule {
@@ -67,13 +68,15 @@ export function createQualificationWorkerModule(
     deps.prisma,
     deps.aiProviderPlugin,
     deps.companyQualBatchSize,
-    deps.queueManager
+    deps.queueManager,
+    deps.resolveAIProvider,
   );
   const titleQualificationService = new TitleQualificationService(
     deps.prisma,
     deps.aiProviderPlugin,
     deps.titleQualBatchSize,
-    deps.queueManager
+    deps.queueManager,
+    deps.resolveAIProvider,
   );
   const postFitCheckService = new PostFitCheckService(
     deps.prisma,

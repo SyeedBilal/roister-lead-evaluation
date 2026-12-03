@@ -17,6 +17,7 @@ import type { QueueManager } from '../shared/queue/QueueManager';
 import { WorkerManager } from '../workers/WorkerManager';
 import {
   createAIProviderPlugin,
+  createCampaignAIResolver,
   createStoragePlugin,
   InfraContainer,
   PLUGIN_KEYS,
@@ -52,6 +53,7 @@ export function createWorkerContainer(): WorkerContainer {
   infra.pluginRegistry.register(PLUGIN_KEYS.AI_PROVIDER, aiProviderPlugin);
 
   const prisma = infra.prismaManager.getClient();
+  const resolveAIProvider = createCampaignAIResolver(prisma, infra.config, aiProviderPlugin);
 
   const ingestionModule = createIngestionModule({
     prisma,
@@ -67,6 +69,7 @@ export function createWorkerContainer(): WorkerContainer {
     pdfProcessorPlugin,
     aiProviderPlugin,
     concurrency: infra.config.worker.icpExtractionConcurrency,
+    resolveAIProvider,
   });
 
   const qualificationModule = createQualificationWorkerModule({
@@ -78,6 +81,7 @@ export function createWorkerContainer(): WorkerContainer {
     titleQualBatchSize: infra.config.worker.titleQualBatchSize,
     titleQualConcurrency: infra.config.worker.titleQualConcurrency,
     postCheckBatchSize: infra.config.worker.postCheckBatchSize,
+    resolveAIProvider,
   });
 
   const exportModule = createExportWorkerModule({

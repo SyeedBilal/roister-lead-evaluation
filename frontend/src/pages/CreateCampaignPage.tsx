@@ -1,12 +1,17 @@
 import { DragEvent, FormEvent, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/ApiClient';
-import { campaignApi } from '../api/CampaignApi';
+import { AIProviderName, campaignApi } from '../api/CampaignApi';
 import { DirectUploadProgress, uploadFileDirectly } from '../utils/directUpload';
 
 export function CreateCampaignPage() {
   const navigate = useNavigate();
   const [name, setName] = useState('');
+  const [aiProvider, setAiProvider] = useState<'' | AIProviderName>('');
+  const [aiApiKey, setAiApiKey] = useState('');
+  const [aiModel, setAiModel] = useState('');
+  const [aiAccountId, setAiAccountId] = useState('');
+  const [fallbackToSystem, setFallbackToSystem] = useState(false);
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [csvDragging, setCsvDragging] = useState(false);
@@ -53,7 +58,20 @@ export function CreateCampaignPage() {
 
     try {
       setStatusMessage('Creating campaign...');
-      const campaign = await campaignApi.create({ name: name.trim() });
+      const campaign = await campaignApi.create({
+        name: name.trim(),
+        ...(aiProvider && aiApiKey.trim()
+          ? {
+              aiConfig: {
+                provider: aiProvider,
+                apiKey: aiApiKey.trim(),
+                model: aiModel.trim() || null,
+                accountId: aiProvider === 'cloudflare' ? aiAccountId.trim() || null : null,
+                fallbackToSystem,
+              },
+            }
+          : {}),
+      });
 
       if (csvFile) {
         setStatusMessage(`Uploading ${csvFile.name}...`);
@@ -213,6 +231,109 @@ export function CreateCampaignPage() {
             {statusMessage}
           </div>
         )}
+
+        <div
+          style={{
+            padding: '0.875rem 1rem',
+            border: '1px solid var(--border-default)',
+            borderRadius: 'var(--radius-md)',
+            background: 'var(--bg-canvas)',
+            display: 'grid',
+            gap: '0.75rem',
+          }}
+        >
+          <div>
+            <label htmlFor="ai-provider" className="field-label">
+              Custom AI API Key (Optional)
+            </label>
+            <select
+              id="ai-provider"
+              className="select"
+              value={aiProvider}
+              onChange={(e) => setAiProvider(e.target.value as '' | AIProviderName)}
+              disabled={submitting}
+            >
+              <option value="">Use Server Default</option>
+              <option value="groq">Groq</option>
+              <option value="nvidia">NVIDIA NIM</option>
+              <option value="cloudflare">Cloudflare Workers AI</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="openai">OpenAI</option>
+            </select>
+          </div>
+
+          {aiProvider && (
+            <>
+              <div>
+                <label htmlFor="ai-api-key" className="field-label">
+                  API Key
+                </label>
+                <input
+                  id="ai-api-key"
+                  type="password"
+                  className="input"
+                  placeholder="Enter your API key (comma-separated supported)"
+                  value={aiApiKey}
+                  onChange={(e) => setAiApiKey(e.target.value)}
+                  disabled={submitting}
+                  required
+                />
+              </div>
+
+              {aiProvider === 'cloudflare' && (
+                <div>
+                  <label htmlFor="ai-account-id" className="field-label">
+                    Cloudflare Account ID
+                  </label>
+                  <input
+                    id="ai-account-id"
+                    type="text"
+                    className="input"
+                    placeholder="Enter Cloudflare Account ID"
+                    value={aiAccountId}
+                    onChange={(e) => setAiAccountId(e.target.value)}
+                    disabled={submitting}
+                    required
+                  />
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="ai-model" className="field-label">
+                  Model (Optional)
+                </label>
+                <input
+                  id="ai-model"
+                  type="text"
+                  className="input"
+                  placeholder="Leave blank for provider default"
+                  value={aiModel}
+                  onChange={(e) => setAiModel(e.target.value)}
+                  disabled={submitting}
+                />
+              </div>
+
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  fontSize: '0.8125rem',
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={fallbackToSystem}
+                  onChange={(e) => setFallbackToSystem(e.target.checked)}
+                  disabled={submitting}
+                />
+                Fall back to server keys if my key hits rate limits
+              </label>
+            </>
+          )}
+        </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', paddingTop: '0.25rem' }}>
           <Link to="/campaigns" className="btn btn-secondary">

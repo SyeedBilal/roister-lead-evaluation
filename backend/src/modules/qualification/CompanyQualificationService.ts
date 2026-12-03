@@ -26,6 +26,7 @@ export class CompanyQualificationService {
     private readonly aiProviderPlugin: IAIProviderPlugin,
     private readonly batchSize: number,
     private readonly queueManager?: QueueManager,
+    private readonly resolveAIProvider?: (campaignId: string) => Promise<IAIProviderPlugin>,
   ) {}
 
   public async qualifyCompanies(campaignId: string): Promise<QualificationRunSummary> {
@@ -58,6 +59,10 @@ export class CompanyQualificationService {
     if (!prompt || prompt.approvalStatus !== PromptApprovalStatus.APPROVED) {
       throw new Error('Cannot qualify companies: COMPANY_FIT prompt is not approved');
     }
+
+    const aiProvider = this.resolveAIProvider
+      ? await this.resolveAIProvider(campaignId)
+      : this.aiProviderPlugin;
 
     // Reset any previously FAILED companies to PENDING so retries re-evaluate them cleanly
     const resetResult = await this.prisma.company.updateMany({
@@ -146,6 +151,7 @@ export class CompanyQualificationService {
             industry: c.industry,
             employeeCount: c.employeeCountRaw,
           })),
+          aiProvider,
         );
 
         const lastId = batch[batch.length - 1].id;
@@ -281,20 +287,22 @@ export class CompanyQualificationService {
       industry: string | null;
       employeeCount: string | null;
     }>,
+    aiProviderOverride?: IAIProviderPlugin,
   ): Promise<
     Map<
       string,
       { decision: 'QUALIFIED' | 'DISQUALIFIED'; reason: string; confidence: number }
     >
   > {
-    const providerName = this.aiProviderPlugin.getProviderName();
+    const activeProvider = aiProviderOverride ?? this.aiProviderPlugin;
+    const providerName = activeProvider.getProviderName();
     const expectedIds = companies.map((c) => c.companyId);
     const batchSchema = createCompanyBatchResponseSchema(expectedIds);
     const systemPrompt = `${promptContent}\n\nReturn ONLY valid JSON: { "results": [{ "companyId": "<id>", "decision": "QUALIFIED" | "DISQUALIFIED", "reason": "<concise explanation>", "confidence": 0.0-1.0 }] }`;
     const userPrompt = `Structured ICP:\n${JSON.stringify(icpData)}\n\nEvaluate these companies:\n${JSON.stringify(companies)}`;
 
     try {
-      const parsed = await this.aiProviderPlugin.generateStructuredJSON(
+      const parsed = await activeProvider.generateStructuredJSON(
         systemPrompt,
         userPrompt,
         batchSchema,
@@ -337,8 +345,18 @@ export class CompanyQualificationService {
           `[CompanyQualification] Splitting invalid batch of ${companies.length} into ${mid} + ${companies.length - mid}...`,
         );
         const [left, right] = await Promise.all([
-          this.evaluateBatchWithIsolation(promptContent, icpData, companies.slice(0, mid)),
-          this.evaluateBatchWithIsolation(promptContent, icpData, companies.slice(mid)),
+          this.evaluateBatchWithIsolation(
+            promptContent,
+            icpData,
+            companies.slice(0, mid),
+            activeProvider,
+          ),
+          this.evaluateBatchWithIsolation(
+            promptContent,
+            icpData,
+            companies.slice(mid),
+            activeProvider,
+          ),
         ]);
         for (const [k, v] of right.entries()) {
           left.set(k, v);

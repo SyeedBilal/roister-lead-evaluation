@@ -20,7 +20,8 @@ export class TitleQualificationService {
     private readonly aiProviderPlugin: IAIProviderPlugin,
     private readonly batchSize: number,
     private readonly queueManager?: QueueManager,
-  ) { }
+    private readonly resolveAIProvider?: (campaignId: string) => Promise<IAIProviderPlugin>,
+  ) {}
 
   public async qualifyTitles(campaignId: string): Promise<QualificationRunSummary> {
     const existingBatch = await this.prisma.processingBatch.findUnique({
@@ -52,6 +53,10 @@ export class TitleQualificationService {
     if (!prompt || prompt.approvalStatus !== PromptApprovalStatus.APPROVED) {
       throw new Error('Cannot qualify titles: TITLE_FIT prompt is not approved');
     }
+
+    const aiProvider = this.resolveAIProvider
+      ? await this.resolveAIProvider(campaignId)
+      : this.aiProviderPlugin;
 
     // Extract distinct normalized titles ONLY from leads belonging to company-fit companies
     await this.extractDistinctTitlesFromQualifiedCompanies(campaignId);
@@ -108,6 +113,7 @@ export class TitleQualificationService {
             title: t.sampleRawTitle,
             normalizedTitle: t.normalizedTitle,
           })),
+          aiProvider,
         );
 
         const lastId = batch[batch.length - 1].id;
@@ -249,17 +255,19 @@ export class TitleQualificationService {
     promptContent: string,
     icpData: unknown,
     titles: Array<{ titleId: string; title: string; normalizedTitle: string }>,
+    aiProviderOverride?: IAIProviderPlugin,
   ): Promise<
     Map<
       string,
       { decision: 'QUALIFIED' | 'DISQUALIFIED'; reason: string; confidence: number }
     >
   > {
+    const activeProvider = aiProviderOverride ?? this.aiProviderPlugin;
     const systemPrompt = `${promptContent}\n\nReturn ONLY valid JSON: { "results": [{ "titleId": "<id>", "decision": "QUALIFIED" | "DISQUALIFIED", "reason": "<concise explanation>", "confidence": 0.0-1.0 }] }`;
     const userPrompt = `Structured ICP:\n${JSON.stringify(icpData)}\n\nEvaluate these job titles:\n${JSON.stringify(titles)}`;
 
     try {
-      const parsed = await this.aiProviderPlugin.generateStructuredJSON(
+      const parsed = await activeProvider.generateStructuredJSON(
         systemPrompt,
         userPrompt,
         titleQualificationResponseSchema,
@@ -289,8 +297,8 @@ export class TitleQualificationService {
           `[TitleQualification] Batch of ${titles.length} failed (${(error as Error).message}); splitting into ${mid} + ${titles.length - mid}...`,
         );
         const [left, right] = await Promise.all([
-          this.evaluateBatchWithIsolation(promptContent, icpData, titles.slice(0, mid)),
-          this.evaluateBatchWithIsolation(promptContent, icpData, titles.slice(mid)),
+          this.evaluateBatchWithIsolation(promptContent, icpData, titles.slice(0, mid), activeProvider),
+          this.evaluateBatchWithIsolation(promptContent, icpData, titles.slice(mid), activeProvider),
         ]);
         for (const [k, v] of right.entries()) {
           left.set(k, v);

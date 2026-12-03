@@ -37,9 +37,21 @@ export function parseAndValidateAIResponse<T>(
   try {
     parsedJson = JSON.parse(rawText);
   } catch (error) {
-    throw new AIResponseValidationError(
-      `AI provider returned invalid JSON: ${(error as Error).message}`,
-    );
+    const firstBrace = rawText.indexOf('{');
+    const lastBrace = rawText.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      try {
+        parsedJson = JSON.parse(rawText.slice(firstBrace, lastBrace + 1));
+      } catch {
+        throw new AIResponseValidationError(
+          `AI provider returned invalid JSON: ${(error as Error).message}`,
+        );
+      }
+    } else {
+      throw new AIResponseValidationError(
+        `AI provider returned invalid JSON: ${(error as Error).message}`,
+      );
+    }
   }
 
   const validated = schema.safeParse(parsedJson);

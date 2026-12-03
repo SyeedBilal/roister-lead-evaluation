@@ -31,6 +31,7 @@ export class ICPService {
     private readonly pdfProcessorPlugin: IPDFProcessorPlugin,
     private readonly aiProviderPlugin: IAIProviderPlugin,
     private readonly promptService?: PromptService,
+    private readonly resolveAIProvider?: (campaignId: string) => Promise<IAIProviderPlugin>,
   ) {}
 
   public async extractICP(campaignId: string, objectKey: string): Promise<ICPExtractionResult> {
@@ -50,8 +51,11 @@ export class ICPService {
       const buffer = await this.streamToBuffer(stream);
       const extractedText = await this.pdfProcessorPlugin.extractText(buffer);
 
+      const aiProvider = this.resolveAIProvider
+        ? await this.resolveAIProvider(campaignId)
+        : this.aiProviderPlugin;
       const userPrompt = `Extract the structured Ideal Customer Profile from this document:\n\n${extractedText.slice(0, 30_000)}`;
-      const structuredData = await this.aiProviderPlugin.generateStructuredJSON(
+      const structuredData = await aiProvider.generateStructuredJSON(
         ICP_SYSTEM_PROMPT,
         userPrompt,
         structuredICPSchema,

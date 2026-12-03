@@ -1,5 +1,5 @@
 import { Campaign, Prisma, PrismaClient, ProcessingStage, ProcessingState, ProcessingStatus } from '@prisma/client';
-import { CreateCampaignDTO, ListCampaignsQueryDTO, UpdateCampaignDTO } from './CampaignDTOs';
+import { ListCampaignsQueryDTO, StoredCampaignAIConfig } from './CampaignDTOs';
 
 export type CampaignWithStatus = Pick<
   Campaign,
@@ -21,13 +21,26 @@ export type CampaignWithStatus = Pick<
 export class CampaignRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
-  public async create(data: CreateCampaignDTO): Promise<Campaign> {
+  public async create(data: {
+    name: string;
+    description?: string | null;
+    organizationId?: string | null;
+    aiConfig?: StoredCampaignAIConfig | null;
+  }): Promise<Campaign> {
     return this.prisma.$transaction(async (tx) => {
       const campaign = await tx.campaign.create({
         data: {
           name: data.name,
           description: data.description ?? null,
           organizationId: data.organizationId ?? null,
+          ...(data.aiConfig !== undefined
+            ? {
+                aiConfig:
+                  data.aiConfig === null
+                    ? Prisma.JsonNull
+                    : (data.aiConfig as unknown as Prisma.InputJsonValue),
+              }
+            : {}),
         },
       });
 
@@ -105,13 +118,29 @@ export class CampaignRepository {
     return { items, totalItems };
   }
 
-  public async update(id: string, data: UpdateCampaignDTO): Promise<Campaign> {
+  public async update(
+    id: string,
+    data: {
+      name?: string;
+      description?: string | null;
+      status?: Campaign['status'];
+      aiConfig?: StoredCampaignAIConfig | null;
+    },
+  ): Promise<Campaign> {
     return this.prisma.campaign.update({
       where: { id },
       data: {
         ...(data.name !== undefined ? { name: data.name } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),
         ...(data.status !== undefined ? { status: data.status } : {}),
+        ...(data.aiConfig !== undefined
+          ? {
+              aiConfig:
+                data.aiConfig === null
+                  ? Prisma.JsonNull
+                  : (data.aiConfig as unknown as Prisma.InputJsonValue),
+            }
+          : {}),
       },
     });
   }

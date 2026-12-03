@@ -10,19 +10,31 @@ import type { AIProviderOptions } from './GroqProviderPlugin';
 
 const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1';
 
+export interface NvidiaProviderOptions extends AIProviderOptions {
+  enableThinking?: boolean;
+}
+
+type NvidiaChatCompletionParams = OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming & {
+  chat_template_kwargs?: {
+    enable_thinking: boolean;
+  };
+};
+
 export class NvidiaProviderPlugin implements IAIProviderPlugin {
   private readonly client: OpenAI | null;
   private readonly maxRetries: number;
   private readonly maxOutputTokens: number;
+  private readonly enableThinking: boolean;
 
   constructor(
     private readonly apiKey: string | undefined,
     private readonly model: string,
-    options?: AIProviderOptions,
+    options?: NvidiaProviderOptions,
   ) {
     this.client = apiKey ? new OpenAI({ apiKey, baseURL: NVIDIA_BASE_URL }) : null;
     this.maxRetries = options?.maxRetries ?? 3;
     this.maxOutputTokens = options?.maxOutputTokens ?? 4096;
+    this.enableThinking = options?.enableThinking ?? false;
   }
 
   public getProviderName(): string {
@@ -39,16 +51,25 @@ export class NvidiaProviderPlugin implements IAIProviderPlugin {
     }
 
     const client = this.client;
+    const chatTemplateKwargs = { enable_thinking: this.enableThinking };
     let content: string | null | undefined;
+
+    const createCompletion = (
+      params: NvidiaChatCompletionParams,
+    ): Promise<OpenAI.Chat.Completions.ChatCompletion> =>
+      client.chat.completions.create(
+        params as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
+      );
 
     try {
       const response = await withAIRetry(
         () =>
-          client.chat.completions.create({
+          createCompletion({
             model: this.model,
             temperature: 0.1,
             max_tokens: this.maxOutputTokens,
             response_format: { type: 'json_object' },
+            chat_template_kwargs: chatTemplateKwargs,
             messages: [
               { role: 'system', content: systemPrompt },
               { role: 'user', content: userPrompt },
@@ -73,10 +94,11 @@ export class NvidiaProviderPlugin implements IAIProviderPlugin {
       console.warn('[AI:nvidia] json_object mode rejected, retrying with raw JSON prompt...');
       const fallbackResponse = await withAIRetry(
         () =>
-          client.chat.completions.create({
+          createCompletion({
             model: this.model,
             temperature: 0.1,
             max_tokens: this.maxOutputTokens,
+            chat_template_kwargs: chatTemplateKwargs,
             messages: [
               {
                 role: 'system',

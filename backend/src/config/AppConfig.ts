@@ -65,6 +65,10 @@ const envSchema = z
     CLOUDFLARE_MODEL: z.string().min(1).default('@cf/meta/llama-3.3-70b-instruct-fp8-fast'),
     NVIDIA_API_KEY: optionalNonEmpty,
     NVIDIA_MODEL: z.string().min(1).default('meta/llama-3.3-70b-instruct'),
+    NVIDIA_ENABLE_THINKING: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((val) => val === 'true'),
 
     INGESTION_BATCH_SIZE: z.coerce.number().int().min(50).max(5000).default(1000),
     INGESTION_CONCURRENCY: z.coerce.number().int().min(1).max(10).default(2),
@@ -143,6 +147,7 @@ export interface AIConfig {
   nvidiaApiKeys: string[];
   nvidiaModel: string;
   nvidiaModels: string[];
+  nvidiaEnableThinking: boolean;
 }
 
 export interface WorkerConfig {
@@ -294,6 +299,7 @@ export class AppConfig {
       nvidiaApiKeys,
       nvidiaModel: nvidiaModels[0] ?? this.env.NVIDIA_MODEL,
       nvidiaModels,
+      nvidiaEnableThinking: this.env.NVIDIA_ENABLE_THINKING,
     };
   }
 

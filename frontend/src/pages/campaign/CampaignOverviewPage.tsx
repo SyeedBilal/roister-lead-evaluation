@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { ApiError } from '../../api/ApiClient';
 import { analyticsApi, CampaignAnalytics } from '../../api/AnalyticsApi';
-import { campaignApi } from '../../api/CampaignApi';
+import { AIProviderName, campaignApi } from '../../api/CampaignApi';
 import { CampaignOutletContext } from './CampaignLayout';
 
 export function CampaignOverviewPage() {
@@ -14,6 +14,15 @@ export function CampaignOverviewPage() {
 
   const [name, setName] = useState(campaign.name);
   const [description, setDescription] = useState(campaign.description ?? '');
+  const [aiProvider, setAiProvider] = useState<'' | AIProviderName>(
+    campaign.aiConfig?.provider ?? '',
+  );
+  const [aiApiKey, setAiApiKey] = useState('');
+  const [aiModel, setAiModel] = useState(campaign.aiConfig?.model ?? '');
+  const [aiAccountId, setAiAccountId] = useState(campaign.aiConfig?.accountId ?? '');
+  const [fallbackToSystem, setFallbackToSystem] = useState(
+    campaign.aiConfig?.fallbackToSystem ?? false,
+  );
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -46,10 +55,24 @@ export function CampaignOverviewPage() {
   useEffect(() => {
     setName(campaign.name);
     setDescription(campaign.description ?? '');
-  }, [campaign.id, campaign.name, campaign.description]);
+    setAiProvider(campaign.aiConfig?.provider ?? '');
+    setAiApiKey('');
+    setAiModel(campaign.aiConfig?.model ?? '');
+    setAiAccountId(campaign.aiConfig?.accountId ?? '');
+    setFallbackToSystem(campaign.aiConfig?.fallbackToSystem ?? false);
+  }, [campaign.id, campaign.name, campaign.description, campaign.aiConfig]);
+
+  const isAiDirty =
+    aiProvider !== (campaign.aiConfig?.provider ?? '') ||
+    aiApiKey.trim().length > 0 ||
+    aiModel.trim() !== (campaign.aiConfig?.model ?? '') ||
+    aiAccountId.trim() !== (campaign.aiConfig?.accountId ?? '') ||
+    fallbackToSystem !== (campaign.aiConfig?.fallbackToSystem ?? false);
 
   const isDirty =
-    name.trim() !== campaign.name || description.trim() !== (campaign.description ?? '');
+    name.trim() !== campaign.name ||
+    description.trim() !== (campaign.description ?? '') ||
+    isAiDirty;
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -65,6 +88,19 @@ export function CampaignOverviewPage() {
       await campaignApi.update(campaign.id, {
         name: name.trim(),
         description: description.trim() ? description.trim() : null,
+        ...(isAiDirty
+          ? {
+              aiConfig: aiProvider
+                ? {
+                    provider: aiProvider,
+                    ...(aiApiKey.trim() ? { apiKey: aiApiKey.trim() } : {}),
+                    model: aiModel.trim() || null,
+                    accountId: aiProvider === 'cloudflare' ? aiAccountId.trim() || null : null,
+                    fallbackToSystem,
+                  }
+                : null,
+            }
+          : {}),
       });
       await reloadCampaign();
       setSavedMsg('Changes saved.');
@@ -269,6 +305,90 @@ export function CampaignOverviewPage() {
               style={{ height: 'auto', padding: '0.5rem 0.75rem' }}
             />
           </div>
+          <div>
+            <label htmlFor="edit-ai-provider" className="field-label">
+              Custom AI Provider / API Key (Optional)
+            </label>
+            <select
+              id="edit-ai-provider"
+              className="select"
+              value={aiProvider}
+              onChange={(e) => setAiProvider(e.target.value as '' | AIProviderName)}
+            >
+              <option value="">Use Server Default</option>
+              <option value="groq">Groq</option>
+              <option value="nvidia">NVIDIA NIM</option>
+              <option value="cloudflare">Cloudflare Workers AI</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="openai">OpenAI</option>
+            </select>
+          </div>
+          {aiProvider && (
+            <>
+              <div>
+                <label htmlFor="edit-ai-key" className="field-label">
+                  API Key
+                </label>
+                <input
+                  id="edit-ai-key"
+                  type="password"
+                  className="input"
+                  placeholder={
+                    campaign.aiConfig?.hasApiKey
+                      ? 'Saved (leave blank to keep existing key)'
+                      : 'Enter your API key'
+                  }
+                  value={aiApiKey}
+                  onChange={(e) => setAiApiKey(e.target.value)}
+                />
+              </div>
+              {aiProvider === 'cloudflare' && (
+                <div>
+                  <label htmlFor="edit-ai-account" className="field-label">
+                    Cloudflare Account ID
+                  </label>
+                  <input
+                    id="edit-ai-account"
+                    type="text"
+                    className="input"
+                    value={aiAccountId}
+                    onChange={(e) => setAiAccountId(e.target.value)}
+                    placeholder="Enter Cloudflare Account ID"
+                  />
+                </div>
+              )}
+              <div>
+                <label htmlFor="edit-ai-model" className="field-label">
+                  Model (Optional)
+                </label>
+                <input
+                  id="edit-ai-model"
+                  type="text"
+                  className="input"
+                  value={aiModel}
+                  onChange={(e) => setAiModel(e.target.value)}
+                  placeholder="Leave blank for provider default"
+                />
+              </div>
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  fontSize: '0.8125rem',
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={fallbackToSystem}
+                  onChange={(e) => setFallbackToSystem(e.target.checked)}
+                />
+                Fall back to server keys if my key hits rate limits
+              </label>
+            </>
+          )}
           {saveError && <div className="alert-error">{saveError}</div>}
           {savedMsg && <div className="alert-success">{savedMsg}</div>}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>

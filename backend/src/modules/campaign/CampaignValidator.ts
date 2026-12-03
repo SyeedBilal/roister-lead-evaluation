@@ -5,6 +5,17 @@ import { CreateCampaignDTO, ListCampaignsQueryDTO, UpdateCampaignDTO } from './C
 
 const uuidSchema = z.string().uuid('Invalid campaign ID format');
 
+const campaignAIConfigSchema = z
+  .object({
+    provider: z.enum(['openai', 'gemini', 'groq', 'cloudflare', 'nvidia']),
+    apiKey: z.string().trim().min(1).max(2000).optional(),
+    model: z.string().trim().max(300).nullable().optional(),
+    accountId: z.string().trim().max(200).nullable().optional(),
+    fallbackToSystem: z.boolean().optional(),
+  })
+  .nullable()
+  .optional();
+
 const createCampaignSchema = z.object({
   name: z
     .string({ required_error: 'Campaign name is required' })
@@ -24,6 +35,7 @@ const createCampaignSchema = z.object({
     .max(100)
     .nullable()
     .optional(),
+  aiConfig: campaignAIConfigSchema,
 });
 
 const updateCampaignSchema = z
@@ -41,10 +53,14 @@ const updateCampaignSchema = z
       .nullable()
       .optional(),
     status: z.nativeEnum(CampaignStatus).optional(),
+    aiConfig: campaignAIConfigSchema,
   })
   .refine(
     (data) =>
-      data.name !== undefined || data.description !== undefined || data.status !== undefined,
+      data.name !== undefined ||
+      data.description !== undefined ||
+      data.status !== undefined ||
+      data.aiConfig !== undefined,
     { message: 'At least one updatable field must be provided' },
   );
 
