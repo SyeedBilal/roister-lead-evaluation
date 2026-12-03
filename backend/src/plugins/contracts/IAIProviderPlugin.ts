@@ -16,6 +16,19 @@ export class AIResponseValidationError extends Error {
   }
 }
 
+export interface AIUsageSummary {
+  finishReason?: string | null;
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  totalTokens?: number | null;
+}
+
+export function logAIUsage(provider: string, model: string, usage: AIUsageSummary): void {
+  console.log(
+    `[AI:${provider}] model=${model} finishReason=${usage.finishReason ?? 'unknown'} tokens=prompt:${usage.promptTokens ?? 'n/a'},completion:${usage.completionTokens ?? 'n/a'},total:${usage.totalTokens ?? 'n/a'}`,
+  );
+}
+
 export function parseAndValidateAIResponse<T>(
   rawText: string,
   schema: ZodType<T, z.ZodTypeDef, unknown>,

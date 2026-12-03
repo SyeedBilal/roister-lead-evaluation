@@ -2,6 +2,7 @@ import OpenAI from 'openai';
 import { z, ZodType } from 'zod';
 import {
   IAIProviderPlugin,
+  logAIUsage,
   parseAndValidateAIResponse,
   withAIRetry,
 } from '../contracts/IAIProviderPlugin';
@@ -57,6 +58,12 @@ export class NvidiaProviderPlugin implements IAIProviderPlugin {
         this.maxRetries,
       );
       content = response.choices[0]?.message?.content;
+      logAIUsage(this.getProviderName(), this.model, {
+        finishReason: response.choices[0]?.finish_reason,
+        promptTokens: response.usage?.prompt_tokens,
+        completionTokens: response.usage?.completion_tokens,
+        totalTokens: response.usage?.total_tokens,
+      });
     } catch (error) {
       const msg = error instanceof Error ? error.message.toLowerCase() : '';
       if (!msg.includes('json') && !msg.includes('response_format')) {
@@ -82,6 +89,12 @@ export class NvidiaProviderPlugin implements IAIProviderPlugin {
         this.maxRetries,
       );
       const raw = fallbackResponse.choices[0]?.message?.content ?? '';
+      logAIUsage(this.getProviderName(), this.model, {
+        finishReason: fallbackResponse.choices[0]?.finish_reason,
+        promptTokens: fallbackResponse.usage?.prompt_tokens,
+        completionTokens: fallbackResponse.usage?.completion_tokens,
+        totalTokens: fallbackResponse.usage?.total_tokens,
+      });
       const firstBrace = raw.indexOf('{');
       const lastBrace = raw.lastIndexOf('}');
       content =

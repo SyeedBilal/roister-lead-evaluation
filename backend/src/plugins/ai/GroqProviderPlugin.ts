@@ -2,6 +2,7 @@ import OpenAI from 'openai';
 import { z, ZodType } from 'zod';
 import {
   IAIProviderPlugin,
+  logAIUsage,
   parseAndValidateAIResponse,
   withAIRetry,
 } from '../contracts/IAIProviderPlugin';
@@ -61,6 +62,12 @@ export class GroqProviderPlugin implements IAIProviderPlugin {
         this.maxRetries,
       );
       content = response.choices[0]?.message?.content;
+      logAIUsage(this.getProviderName(), this.model, {
+        finishReason: response.choices[0]?.finish_reason,
+        promptTokens: response.usage?.prompt_tokens,
+        completionTokens: response.usage?.completion_tokens,
+        totalTokens: response.usage?.total_tokens,
+      });
     } catch (error) {
       const msg = error instanceof Error ? error.message : '';
       if (!msg.includes('Failed to validate JSON')) {
@@ -86,6 +93,12 @@ export class GroqProviderPlugin implements IAIProviderPlugin {
         this.maxRetries,
       );
       const raw = fallbackResponse.choices[0]?.message?.content ?? '';
+      logAIUsage(this.getProviderName(), this.model, {
+        finishReason: fallbackResponse.choices[0]?.finish_reason,
+        promptTokens: fallbackResponse.usage?.prompt_tokens,
+        completionTokens: fallbackResponse.usage?.completion_tokens,
+        totalTokens: fallbackResponse.usage?.total_tokens,
+      });
       const firstBrace = raw.indexOf('{');
       const lastBrace = raw.lastIndexOf('}');
       content = firstBrace !== -1 && lastBrace > firstBrace ? raw.slice(firstBrace, lastBrace + 1) : raw;

@@ -8,10 +8,14 @@ import { PromptValidator } from '../src/modules/prompt/PromptValidator';
 import { ResultsValidator } from '../src/modules/results/ResultsValidator';
 import { UploadValidator } from '../src/modules/upload/UploadValidator';
 import { z } from 'zod';
+import { PrismaClient } from '@prisma/client';
+import { CompanyQualificationService } from '../src/modules/qualification/CompanyQualificationService';
+import { createCompanyBatchResponseSchema } from '../src/modules/qualification/QualificationSchemas';
 import { FallbackAIProviderPlugin } from '../src/plugins/ai/FallbackAIProviderPlugin';
 import {
   AIResponseValidationError,
   IAIProviderPlugin,
+  parseAndValidateAIResponse,
   withAIRetry,
 } from '../src/plugins/contracts/IAIProviderPlugin';
 import { ValidationError } from '../src/shared/errors/AppError';
@@ -234,5 +238,136 @@ describe('Phase 7 Unit Tests: Validators, Normalizer & AI Retry', () => {
     const r4 = await fallback.generateStructuredJSON('sys', 'usr', schema);
     assert.equal(r4.source, 'target2');
     assert.equal(target2Calls, 3);
+  });
+
+  it('createCompanyBatchResponseSchema rejects empty, partial, duplicate, and unexpected companyId responses', () => {
+    const schema = createCompanyBatchResponseSchema(['c1', 'c2']);
+
+    assert.throws(
+      () => parseAndValidateAIResponse(JSON.stringify({ results: [] }), schema),
+      AIResponseValidationError,
+    );
+    assert.throws(
+      () =>
+        parseAndValidateAIResponse(
+          JSON.stringify({
+            results: [{ companyId: 'c1', decision: 'QUALIFIED', reason: 'Fit', confidence: 0.9 }],
+          }),
+          schema,
+        ),
+      AIResponseValidationError,
+    );
+    assert.throws(
+      () =>
+        parseAndValidateAIResponse(
+          JSON.stringify({
+            results: [
+              { companyId: 'c1', decision: 'QUALIFIED', reason: 'Fit', confidence: 0.9 },
+              { companyId: 'c1', decision: 'DISQUALIFIED', reason: 'Dup', confidence: 0.2 },
+            ],
+          }),
+          schema,
+        ),
+      AIResponseValidationError,
+    );
+    assert.throws(
+      () =>
+        parseAndValidateAIResponse(
+          JSON.stringify({
+            results: [
+              { companyId: 'c1', decision: 'QUALIFIED', reason: 'Fit', confidence: 0.9 },
+              { companyId: 'unknown', decision: 'QUALIFIED', reason: 'Extra', confidence: 0.8 },
+            ],
+          }),
+          schema,
+        ),
+      AIResponseValidationError,
+    );
+
+    const ok = parseAndValidateAIResponse(
+      JSON.stringify({
+        results: [
+          { companyId: 'c1', decision: 'QUALIFIED', reason: 'Fit', confidence: 0.9 },
+          { companyId: 'c2', decision: 'DISQUALIFIED', reason: 'Too small', confidence: 0.8 },
+        ],
+      }),
+      schema,
+    );
+    assert.equal(ok.results.length, 2);
+  });
+
+  it('CompanyQualificationService.evaluateBatchWithIsolation splits on validation failures and rethrows provider failures', async () => {
+    const dummyPrisma = {} as PrismaClient;
+    const companies = [
+      { companyId: 'c1', name: 'Acme', domain: 'acme.com', industry: 'SaaS', employeeCount: '50' },
+      { companyId: 'c2', name: 'Beta', domain: 'beta.com', industry: 'Retail', employeeCount: '10' },
+    ];
+
+    // 1. Successful complete response
+    const completeAI: IAIProviderPlugin = {
+      getProviderName: () => 'mock-complete',
+      generateStructuredJSON: async (_sys, _usr, batchSchema) =>
+        parseAndValidateAIResponse(
+          JSON.stringify({
+            results: [
+              { companyId: 'c1', decision: 'QUALIFIED', reason: 'B2B SaaS match', confidence: 0.95 },
+              { companyId: 'c2', decision: 'DISQUALIFIED', reason: 'Wrong industry', confidence: 0.9 },
+            ],
+          }),
+          batchSchema,
+        ),
+    };
+    const svcComplete = new CompanyQualificationService(dummyPrisma, completeAI, 50);
+    const completeMap = await svcComplete.evaluateBatchWithIsolation('prompt', {}, companies);
+    assert.equal(completeMap.size, 2);
+    assert.equal(completeMap.get('c1')?.decision, 'QUALIFIED');
+    assert.equal(completeMap.get('c2')?.decision, 'DISQUALIFIED');
+
+    // 2. Partial response on batch of 2 -> triggers bisection; c1 succeeds, c2 returns empty and is isolated (not DISQUALIFIED)
+    let splitCalls = 0;
+    const partialThenIsolateAI: IAIProviderPlugin = {
+      getProviderName: () => 'mock-partial',
+      generateStructuredJSON: async (_sys, usr, batchSchema) => {
+        splitCalls += 1;
+        if (usr.includes('"c1"') && usr.includes('"c2"')) {
+          return parseAndValidateAIResponse(
+            JSON.stringify({
+              results: [{ companyId: 'c1', decision: 'QUALIFIED', reason: 'Fit', confidence: 0.9 }],
+            }),
+            batchSchema,
+          );
+        }
+        if (usr.includes('"c1"')) {
+          return parseAndValidateAIResponse(
+            JSON.stringify({
+              results: [{ companyId: 'c1', decision: 'QUALIFIED', reason: 'Fit', confidence: 0.9 }],
+            }),
+            batchSchema,
+          );
+        }
+        return parseAndValidateAIResponse(JSON.stringify({ results: [] }), batchSchema);
+      },
+    };
+    const svcPartial = new CompanyQualificationService(dummyPrisma, partialThenIsolateAI, 50);
+    const partialMap = await svcPartial.evaluateBatchWithIsolation('prompt', {}, companies);
+    assert.equal(splitCalls, 3); // initial 2-item call + left(c1) + right(c2)
+    assert.equal(partialMap.get('c1')?.decision, 'QUALIFIED');
+    assert.equal(partialMap.has('c2'), false); // omitted/empty isolated as missing -> FAILED, never DISQUALIFIED
+
+    // 3. Provider failure (non-validation error) -> does NOT bisect and rethrows so batch stays retryable
+    let providerCalls = 0;
+    const providerDownAI: IAIProviderPlugin = {
+      getProviderName: () => 'mock-down',
+      generateStructuredJSON: async () => {
+        providerCalls += 1;
+        throw new Error('503 Service Unavailable');
+      },
+    };
+    const svcDown = new CompanyQualificationService(dummyPrisma, providerDownAI, 50);
+    await assert.rejects(
+      () => svcDown.evaluateBatchWithIsolation('prompt', {}, companies),
+      /503 Service Unavailable/,
+    );
+    assert.equal(providerCalls, 1);
   });
 });

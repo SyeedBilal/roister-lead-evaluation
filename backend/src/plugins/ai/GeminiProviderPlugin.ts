@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import { z, ZodType } from 'zod';
 import {
   IAIProviderPlugin,
+  logAIUsage,
   parseAndValidateAIResponse,
   withAIRetry,
 } from '../contracts/IAIProviderPlugin';
@@ -52,6 +53,12 @@ export class GeminiProviderPlugin implements IAIProviderPlugin {
     );
 
     const text = response.text;
+    logAIUsage(this.getProviderName(), this.model, {
+      finishReason: response.candidates?.[0]?.finishReason,
+      promptTokens: response.usageMetadata?.promptTokenCount,
+      completionTokens: response.usageMetadata?.candidatesTokenCount,
+      totalTokens: response.usageMetadata?.totalTokenCount,
+    });
     if (!text) {
       throw new Error('Gemini returned an empty response');
     }

@@ -2,6 +2,7 @@ import OpenAI from 'openai';
 import { z, ZodType } from 'zod';
 import {
   IAIProviderPlugin,
+  logAIUsage,
   parseAndValidateAIResponse,
   withAIRetry,
 } from '../contracts/IAIProviderPlugin';
@@ -52,6 +53,12 @@ export class OpenAIProviderPlugin implements IAIProviderPlugin {
     );
 
     const content = response.choices[0]?.message?.content;
+    logAIUsage(this.getProviderName(), this.model, {
+      finishReason: response.choices[0]?.finish_reason,
+      promptTokens: response.usage?.prompt_tokens,
+      completionTokens: response.usage?.completion_tokens,
+      totalTokens: response.usage?.total_tokens,
+    });
     if (!content) {
       throw new Error('OpenAI returned an empty response');
     }

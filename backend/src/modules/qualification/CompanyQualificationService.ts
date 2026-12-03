@@ -11,7 +11,7 @@ import {
 import { IAIProviderPlugin } from '../../plugins/contracts/IAIProviderPlugin';
 import { QueueManager } from '../../shared/queue/QueueManager';
 import { QUEUE_NAMES } from '../../workers/queues';
-import { companyQualificationResponseSchema } from './QualificationSchemas';
+import { createCompanyBatchResponseSchema } from './QualificationSchemas';
 
 export interface QualificationRunSummary {
   campaignId: string;
@@ -59,6 +59,22 @@ export class CompanyQualificationService {
       throw new Error('Cannot qualify companies: COMPANY_FIT prompt is not approved');
     }
 
+    // Reset any previously FAILED companies to PENDING so retries re-evaluate them cleanly
+    const resetResult = await this.prisma.company.updateMany({
+      where: { campaignId, qualificationStatus: QualificationStatus.FAILED },
+      data: {
+        qualificationStatus: QualificationStatus.PENDING,
+        qualificationReason: null,
+        confidenceScore: null,
+        qualifiedAt: null,
+      },
+    });
+    if (resetResult.count > 0) {
+      console.log(
+        `[CompanyQualification] Reset ${resetResult.count} previously FAILED companies to PENDING for retry (campaignId=${campaignId})`,
+      );
+    }
+
     const totalPending = await this.prisma.company.count({
       where: { campaignId, qualificationStatus: QualificationStatus.PENDING },
     });
@@ -66,7 +82,7 @@ export class CompanyQualificationService {
     await this.markRunning(campaignId, existingBatch !== null, totalPending);
 
     let cursorId = existingBatch?.cursorId ?? null;
-    let processedTotal = existingBatch?.processedCount ?? 0;
+    let processedTotal = 0;
 
     try {
       while (true) {
@@ -104,7 +120,6 @@ export class CompanyQualificationService {
           where: {
             campaignId,
             qualificationStatus: QualificationStatus.PENDING,
-            ...(cursorId ? { id: { gt: cursorId } } : {}),
           },
           select: {
             id: true,
@@ -181,13 +196,20 @@ export class CompanyQualificationService {
               AND c.id = ANY(${batchIds}::uuid[])
           `;
 
+          const evaluatedCount = await tx.company.count({
+            where: {
+              campaignId,
+              qualificationStatus: { not: QualificationStatus.PENDING },
+            },
+          });
+
           await tx.processingBatch.update({
             where: {
               campaignId_stage: { campaignId, stage: ProcessingStage.QUALIFYING_COMPANIES },
             },
             data: {
               batchStatus: BatchStatus.RUNNING,
-              processedCount: { increment: batch.length },
+              processedCount: evaluatedCount,
               cursorId: lastId,
             },
           });
@@ -249,7 +271,7 @@ export class CompanyQualificationService {
     }
   }
 
-  private async evaluateBatchWithIsolation(
+  public async evaluateBatchWithIsolation(
     promptContent: string,
     icpData: unknown,
     companies: Array<{
@@ -265,6 +287,9 @@ export class CompanyQualificationService {
       { decision: 'QUALIFIED' | 'DISQUALIFIED'; reason: string; confidence: number }
     >
   > {
+    const providerName = this.aiProviderPlugin.getProviderName();
+    const expectedIds = companies.map((c) => c.companyId);
+    const batchSchema = createCompanyBatchResponseSchema(expectedIds);
     const systemPrompt = `${promptContent}\n\nReturn ONLY valid JSON: { "results": [{ "companyId": "<id>", "decision": "QUALIFIED" | "DISQUALIFIED", "reason": "<concise explanation>", "confidence": 0.0-1.0 }] }`;
     const userPrompt = `Structured ICP:\n${JSON.stringify(icpData)}\n\nEvaluate these companies:\n${JSON.stringify(companies)}`;
 
@@ -272,31 +297,44 @@ export class CompanyQualificationService {
       const parsed = await this.aiProviderPlugin.generateStructuredJSON(
         systemPrompt,
         userPrompt,
-        companyQualificationResponseSchema,
+        batchSchema,
       );
 
-      const validIds = new Set(companies.map((c) => c.companyId));
+      console.log(
+        `[CompanyQualification] Batch succeeded provider=${providerName} batchSize=${companies.length} expected=${expectedIds.length} returned=${parsed.results.length}`,
+      );
+
       const resultMap = new Map<
         string,
         { decision: 'QUALIFIED' | 'DISQUALIFIED'; reason: string; confidence: number }
       >();
 
       for (const item of parsed.results) {
-        if (validIds.has(item.companyId) && !resultMap.has(item.companyId)) {
-          resultMap.set(item.companyId, {
-            decision: item.decision,
-            reason: item.reason,
-            confidence: item.confidence,
-          });
-        }
+        resultMap.set(item.companyId, {
+          decision: item.decision,
+          reason: item.reason,
+          confidence: item.confidence,
+        });
       }
 
       return resultMap;
     } catch (error) {
+      const isValidationError =
+        error instanceof Error && error.name === 'AIResponseValidationError';
+      const errMsg = error instanceof Error ? error.message : String(error);
+
+      console.warn(
+        `[CompanyQualification] Batch failed provider=${providerName} batchSize=${companies.length} expected=${expectedIds.length} isValidationError=${isValidationError} error=${errMsg}`,
+      );
+
+      if (!isValidationError) {
+        throw error;
+      }
+
       if (companies.length > 1) {
         const mid = Math.floor(companies.length / 2);
         console.warn(
-          `[CompanyQualification] Batch of ${companies.length} failed (${(error as Error).message}); splitting into ${mid} + ${companies.length - mid}...`,
+          `[CompanyQualification] Splitting invalid batch of ${companies.length} into ${mid} + ${companies.length - mid}...`,
         );
         const [left, right] = await Promise.all([
           this.evaluateBatchWithIsolation(promptContent, icpData, companies.slice(0, mid)),
@@ -309,7 +347,7 @@ export class CompanyQualificationService {
       }
 
       console.warn(
-        `[CompanyQualification] Isolating failed companyId=${companies[0]?.companyId}: ${(error as Error).message}`,
+        `[CompanyQualification] Isolating failed companyId=${companies[0]?.companyId}: ${errMsg}`,
       );
       return new Map();
     }
