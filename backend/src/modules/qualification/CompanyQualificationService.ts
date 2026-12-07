@@ -91,7 +91,7 @@ export class CompanyQualificationService {
 
     try {
       while (true) {
-        const [state, currentBatch] = await Promise.all([
+        const [state, currentBatch, currentCampaign] = await Promise.all([
           this.prisma.processingState.findUnique({
             where: { campaignId },
             select: { isPaused: true },
@@ -102,8 +102,15 @@ export class CompanyQualificationService {
             },
             select: { batchStatus: true },
           }),
+          this.prisma.campaign.findUnique({
+            where: { id: campaignId },
+            select: { currentStage: true },
+          }),
         ]);
-        if (currentBatch?.batchStatus === BatchStatus.COMPLETED) {
+        if (
+          currentBatch?.batchStatus === BatchStatus.COMPLETED ||
+          (currentCampaign && currentCampaign.currentStage !== ProcessingStage.QUALIFYING_COMPANIES)
+        ) {
           return {
             campaignId,
             skipped: false,

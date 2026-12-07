@@ -11,6 +11,17 @@ export interface AITarget {
   maxTokensPerMinute?: number;
 }
 
+export interface AITargetStatus {
+  id: string;
+  provider: string;
+  model: string;
+  status: 'READY' | 'COOLDOWN' | 'THROTTLED';
+  cooldownRemainingMs: number;
+  lastErrorMessage: string | null;
+  requestsLastMinute: number;
+  tokensLastMinute: number;
+}
+
 export interface FallbackAIOptions {
   rateLimitCooldownMs?: number;
   dailyQuotaCooldownMs?: number;
@@ -63,6 +74,36 @@ export class FallbackAIProviderPlugin implements IAIProviderPlugin {
     return this.targets.length === 1
       ? this.targets[0].provider
       : `fallback(${this.targets.map((t) => t.id).join(' -> ')})`;
+  }
+
+  public getTargetStatuses(): AITargetStatus[] {
+    const currentTime = this.now();
+    return this.targets.map((target) => {
+      const state = this.getState(target.id);
+      this.pruneWindows(state, currentTime);
+      const cooldownRemainingMs = Math.max(0, state.cooldownUntil - currentTime);
+      const tokensLastMinute = state.tokenEntries.reduce((sum, e) => sum + e.tokens, 0);
+      let status: AITargetStatus['status'] = 'READY';
+      if (cooldownRemainingMs > 0) {
+        status = 'COOLDOWN';
+      } else if (
+        (target.maxRequestsPerMinute &&
+          state.requestTimestamps.length >= target.maxRequestsPerMinute) ||
+        (target.maxTokensPerMinute && tokensLastMinute >= target.maxTokensPerMinute)
+      ) {
+        status = 'THROTTLED';
+      }
+      return {
+        id: target.id,
+        provider: target.provider,
+        model: target.model,
+        status,
+        cooldownRemainingMs,
+        lastErrorMessage: state.lastErrorMessage ?? null,
+        requestsLastMinute: state.requestTimestamps.length,
+        tokensLastMinute,
+      };
+    });
   }
 
   public async generateStructuredJSON<T>(

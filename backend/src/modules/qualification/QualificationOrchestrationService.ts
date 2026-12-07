@@ -8,6 +8,11 @@ import {
   PromptApprovalStatus,
   PromptType,
 } from '@prisma/client';
+import {
+  AITargetStatus,
+  FallbackAIProviderPlugin,
+} from '../../plugins/ai/FallbackAIProviderPlugin';
+import { IAIProviderPlugin } from '../../plugins/contracts/IAIProviderPlugin';
 import { ConflictError, NotFoundError } from '../../shared/errors/AppError';
 import { QueueManager } from '../../shared/queue/QueueManager';
 import { QUEUE_NAMES } from '../../workers/queues';
@@ -35,6 +40,8 @@ export interface CampaignProgressResponseDTO {
   currentStage: ProcessingStage;
   isPaused: boolean;
   pausedAtStage: ProcessingStage | null;
+  lastError?: string | null;
+  aiTargets?: AITargetStatus[];
   batches: BatchProgressDTO[];
 }
 
@@ -42,6 +49,7 @@ export class QualificationOrchestrationService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly queueManager: QueueManager,
+    private readonly resolveAIProvider?: (campaignId: string) => Promise<IAIProviderPlugin>,
   ) {}
 
   public async startQualification(campaignId: string): Promise<{ status: string; stage: ProcessingStage }> {
@@ -339,12 +347,22 @@ export class QualificationOrchestrationService {
       throw new NotFoundError(`Campaign with ID "${campaignId}" not found`);
     }
 
+    let aiTargets: AITargetStatus[] | undefined;
+    if (this.resolveAIProvider) {
+      const provider = await this.resolveAIProvider(campaignId).catch(() => null);
+      if (provider instanceof FallbackAIProviderPlugin) {
+        aiTargets = provider.getTargetStatuses();
+      }
+    }
+
     return {
       campaignId: campaign.id,
       campaignStatus: campaign.status,
       currentStage: campaign.currentStage,
       isPaused: state?.isPaused ?? false,
       pausedAtStage: state?.pausedAtStage ?? null,
+      lastError: state?.lastError ?? null,
+      aiTargets,
       batches: batches.map((b) => ({
         stage: b.stage,
         status: b.batchStatus,

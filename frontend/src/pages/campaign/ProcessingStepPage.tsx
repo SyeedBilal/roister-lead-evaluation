@@ -79,6 +79,9 @@ export function ProcessingStepPage() {
   const shouldPoll = Boolean(
     progress &&
       !progress.isPaused &&
+      progress.campaignStatus !== 'COMPLETED' &&
+      progress.campaignStatus !== 'FAILED' &&
+      progress.currentStage !== 'COMPLETED' &&
       (progress.campaignStatus === 'ACTIVE' ||
         ACTIVE_STAGES.has(progress.currentStage) ||
         progress.batches.some((b) => b.status === 'RUNNING' || b.status === 'PENDING')),
@@ -492,7 +495,72 @@ export function ProcessingStepPage() {
             })}
           </div>
         )}
+
+        {progress?.lastError && (
+          <div className="alert-error" style={{ marginTop: '0.75rem' }}>
+            <strong>
+              {/429|rate.?limit|quota|cooldown/i.test(progress.lastError)
+                ? 'Rate Limit / Quota Error: '
+                : 'Pipeline Error: '}
+            </strong>
+            {progress.lastError}
+          </div>
+        )}
       </section>
+
+      {progress?.aiTargets && progress.aiTargets.length > 0 && (
+        <section className="card" style={{ marginTop: '1rem' }}>
+          <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.9375rem', fontWeight: 600 }}>
+            AI API &amp; Provider Status
+          </h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {progress.aiTargets.map((target) => {
+              const badgeClass =
+                target.status === 'READY'
+                  ? 'badge-success'
+                  : target.status === 'COOLDOWN'
+                    ? 'badge-error'
+                    : 'badge-warning';
+              const cooldownSec = Math.ceil(target.cooldownRemainingMs / 1000);
+              return (
+                <div
+                  key={target.id}
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    padding: '0.5rem 0.75rem',
+                    borderRadius: '6px',
+                    border: '1px solid var(--border-color)',
+                    fontSize: '0.8125rem',
+                  }}
+                >
+                  <div>
+                    <span className="mono" style={{ fontWeight: 500 }}>
+                      {target.id}
+                    </span>
+                    {target.lastErrorMessage && (
+                      <div style={{ fontSize: '0.75rem', color: 'var(--status-err-text)', marginTop: '0.15rem' }}>
+                        {target.lastErrorMessage}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    {target.cooldownRemainingMs > 0 && (
+                      <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                        {cooldownSec}s cooldown
+                      </span>
+                    )}
+                    <span className={`badge ${badgeClass}`}>{target.status}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

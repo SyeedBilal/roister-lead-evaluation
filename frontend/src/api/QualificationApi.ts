@@ -18,12 +18,25 @@ export interface BatchProgress {
   updatedAt: string;
 }
 
+export interface AITargetStatus {
+  id: string;
+  provider: string;
+  model: string;
+  status: 'READY' | 'COOLDOWN' | 'THROTTLED';
+  cooldownRemainingMs: number;
+  lastErrorMessage: string | null;
+  requestsLastMinute: number;
+  tokensLastMinute: number;
+}
+
 export interface CampaignProgressResponse {
   campaignId: string;
   campaignStatus: CampaignStatus;
   currentStage: string;
   isPaused: boolean;
   pausedAtStage: string | null;
+  lastError?: string | null;
+  aiTargets?: AITargetStatus[];
   batches: BatchProgress[];
 }
 

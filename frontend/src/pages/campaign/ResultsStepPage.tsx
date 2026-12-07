@@ -593,6 +593,7 @@ export function ResultsStepPage() {
                     <th style={{ cursor: 'pointer' }} onClick={() => handleSort('processingStatus')}>
                       Final{renderSortIndicator('processingStatus')}
                     </th>
+                    <th>Reason</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -640,6 +641,16 @@ export function ResultsStepPage() {
                               {lead.postCheckFailureReasons[0]}
                             </div>
                           )}
+                        </td>
+                        <td
+                          style={{
+                            fontSize: '0.75rem',
+                            color: 'var(--text-secondary)',
+                            maxWidth: '280px',
+                          }}
+                          title={lead.companyQualificationReason ?? undefined}
+                        >
+                          {lead.companyQualificationReason ?? '—'}
                         </td>
                       </tr>
                     );
