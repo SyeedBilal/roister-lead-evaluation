@@ -46,18 +46,21 @@ export class LeadNormalizer {
   public normalizeRow(rowNumber: number, rawData: Record<string, string>): NormalizeRowResult {
     const mapped = this.buildCaseInsensitiveLookup(rawData);
 
-    const rawEmail = this.pickField(mapped, [
-      'email',
-      'email_address',
-      'email address',
-      'work_email',
-      'work email',
-      'email_business',
-      'email business',
-      'business_email',
-      'business email',
-      'e-mail',
-    ]);
+    const rawEmail =
+      this.pickField(mapped, [
+        'email',
+        'email_address',
+        'email address',
+        'work_email',
+        'work email',
+        'email_business',
+        'email business',
+        'business_email',
+        'business email',
+        'business_mail',
+        'business mail',
+        'e-mail',
+      ]) ?? this.pickDynamicEmail(mapped, rawData);
     if (!rawEmail) {
       return {
         ok: false,
@@ -124,6 +127,35 @@ export class LeadNormalizer {
       return null;
     }
     return value.slice(0, 255);
+  }
+
+  private pickDynamicEmail(
+    mapped: Map<string, string>,
+    rawData: Record<string, string>,
+  ): string | undefined {
+    for (const [key, value] of mapped.entries()) {
+      const compactKey = key.replace(/[\s_-]+/g, '');
+      if (
+        (compactKey.includes('email') || compactKey.includes('mail')) &&
+        !compactKey.includes('mailing') &&
+        !compactKey.includes('optout') &&
+        !compactKey.includes('unsubscribe') &&
+        value.trim().length > 0
+      ) {
+        return value.trim();
+      }
+    }
+
+    for (const value of Object.values(rawData)) {
+      if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (trimmed.length > 0 && EMAIL_REGEX.test(trimmed)) {
+          return trimmed;
+        }
+      }
+    }
+
+    return undefined;
   }
 
   private normalizeCompany(

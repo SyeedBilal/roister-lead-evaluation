@@ -101,6 +101,24 @@ describe('Phase 7 Unit Tests: Validators, Normalizer & AI Retry', () => {
       assert.equal(blank.errorType, IngestionErrorType.BLANK_EMAIL);
     }
 
+    const dynamicHeader = normalizer.normalizeRow(2, {
+      'Contact Mail': 'alice@acme.io',
+      Company: 'Acme',
+    });
+    assert.equal(dynamicHeader.ok, true);
+    if (dynamicHeader.ok) {
+      assert.equal(dynamicHeader.lead.normalizedEmail, 'alice@acme.io');
+    }
+
+    const valueFallback = normalizer.normalizeRow(3, {
+      'Col_1': 'bob@beta.com',
+      Company: 'Beta',
+    });
+    assert.equal(valueFallback.ok, true);
+    if (valueFallback.ok) {
+      assert.equal(valueFallback.lead.normalizedEmail, 'bob@beta.com');
+    }
+
     const invalid = normalizer.normalizeRow(2, { Email: 'not-an-email', Company: 'Acme' });
     assert.equal(invalid.ok, false);
     if (!invalid.ok) {
